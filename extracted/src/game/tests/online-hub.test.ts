@@ -1,0 +1,161 @@
+// @vitest-environment node
+import { describe, it, expect, beforeEach } from "vitest";
+import { OnlineService } from "../online/server";
+import { MemoryPersistence } from "../online/store";
+import { OnlineHub, type HubSocket } from "../online/hub";
+import { PROTOCOL_VERSION, type ServerMessage } from "../online/wire";
+import { DEFAULT_CONFIG } from "../core/types";
+
+class FakeSocket implements HubSocket {
+  sent: ServerMessage[] = [];
+  closedWith: [number, string] | null = null;
+  token?: string;
+  lastSerial?: number;
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close(code: number, reason: string) {
+    this.closedWith = [code, reason];
+  }
+  last<T extends ServerMessage["t"]>(t: T) {
+    return [...this.sent].reverse().find((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined;
+  }
+  snaps() {
+    return this.sent.filter((m) => m.t === "snap" || m.t === "res" || m.t === "welcome");
+  }
+}
+
+let time = 1_700_000_000_000;
+let service: OnlineService;
+let sockets: FakeSocket[];
+let hub: OnlineHub;
+let n = 0;
+
+function connect(token?: string) {
+  const s = new FakeSocket();
+  sockets.push(s);
+  hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, token }));
+  return s;
+}
+function req(s: FakeSocket, body: Record<string, unknown>, id = `q${++n}`) {
+  hub.message(s, JSON.stringify({ t: "req", id, body }));
+  return [...s.sent].reverse().find((m) => m.t === "res" && m.id === id) as Extract<ServerMessage, { t: "res" }>;
+}
+function room(s: FakeSocket) {
+  const m = [...s.sent].reverse().find((x) => "snapshot" in x) as { snapshot: { room: { revision: number; id: string } | null } };
+  return m.snapshot.room!;
+}
+function startedTable() {
+  const a = connect(),
+    b = connect();
+  req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { ...DEFAULT_CONFIG, playerCount: 2 } });
+  req(b, { command: "join", name: "Bob", tableId: room(a).id });
+  req(a, { command: "ready", ready: true, revision: room(a).revision });
+  req(b, { command: "ready", ready: true, revision: room(b).revision });
+  const started = req(a, { command: "start", revision: room(a).revision });
+  expect(started.ok).toBe(true);
+  return { a, b };
+}
+
+beforeEach(() => {
+  time = 1_700_000_000_000;
+  service = new OnlineService(new MemoryPersistence(), () => time);
+  sockets = [];
+  hub = new OnlineHub(service, () => sockets);
+});
+
+describe("OnlineHub", () => {
+  it("rejects an old protocol version", () => {
+    const s = new FakeSocket();
+    sockets.push(s);
+    hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION + 1 }));
+    expect(s.last("fatal")?.code).toBe("update_required");
+    expect(s.last("fatal")?.error).toBe("Mets à jour l'application.");
+    expect(s.closedWith?.[0]).toBe(4001);
+  });
+
+  it("requires hello first", () => {
+    const s = new FakeSocket();
+    sockets.push(s);
+    hub.message(s, JSON.stringify({ t: "req", id: "x", body: { command: "heartbeat" } }));
+    expect(s.last("fatal")?.code).toBe("bad_message");
+  });
+
+  it("hello issues a token then reuses it", () => {
+    const a = connect();
+    const token = a.last("welcome")!.token;
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { playerCount: 2 } });
+    const again = connect(token);
+    expect(again.last("welcome")!.token).toBe(token);
+    expect(again.last("welcome")!.snapshot.name).toBe("Ali");
+  });
+
+  it("create then join pushes snapshots to both players", () => {
+    const a = connect(),
+      b = connect();
+    req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { playerCount: 2 } });
+    req(b, { command: "join", name: "Bob", tableId: room(a).id });
+    expect(a.last("snap")?.snapshot.room?.count).toBe(2);
+  });
+
+  it("opponent never receives my hand", () => {
+    const { a, b } = startedTable();
+    type G = { snapshot: { room: { game: { localHand: { id: string }[] } | null } | null } };
+    const hand = (s: FakeSocket) => (s.snaps().at(-1) as G).snapshot.room!.game!.localHand.map((c) => c.id);
+    const aHand = hand(a),
+      bHand = new Set(hand(b));
+    expect(aHand.length).toBeGreaterThan(0);
+    const bText = JSON.stringify(b.sent);
+    for (const id of aHand) if (!bHand.has(id)) expect(bText).not.toContain(`"${id}"`);
+  });
+
+  it("same token on two sockets", () => {
+    const a = connect();
+    const token = a.last("welcome")!.token;
+    const a2 = connect(token);
+    const b = connect();
+    req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { playerCount: 2 } });
+    req(b, { command: "join", name: "Bob", tableId: room(a).id });
+    expect(a2.last("snap")?.snapshot.room?.count).toBe(2);
+    const first = req(a, { command: "ready", ready: true, revision: room(a).revision, requestId: "same" });
+    expect(first.ok).toBe(true);
+    const second = req(a2, { command: "ready", ready: true, revision: room(a).revision, requestId: "same" });
+    expect(second.ok && second.message).toBe("Action déjà reçue.");
+  });
+
+  it("limits a token to 4 sockets", () => {
+    const a = connect();
+    const token = a.last("welcome")!.token;
+    for (let i = 0; i < 3; i++) connect(token);
+    const fifth = connect(token);
+    expect(fifth.closedWith?.[0]).toBe(4290);
+  });
+
+  it("rule refusal becomes ok:false", () => {
+    const { a, b } = startedTable();
+    const g = (a.snaps().at(-1) as { snapshot: { room: { game: { turnPhase: string | null; actions: unknown } } } }).snapshot.room.game;
+    const notMyTurn = g.actions ? b : a;
+    const res = req(notMyTurn, { command: "action", action: { type: "draw" }, revision: room(notMyTurn).revision });
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.status).toBe(403);
+  });
+
+  it("heartbeat answers with a fresh snapshot", () => {
+    const a = connect();
+    const res = req(a, { command: "heartbeat" });
+    expect(res.ok).toBe(true);
+  });
+
+  it("too large message", () => {
+    const a = connect();
+    hub.message(a, JSON.stringify({ t: "req", id: "big", body: { command: "x", pad: "é".repeat(9000) } }));
+    expect(a.last("fatal")?.code).toBe("too_large");
+  });
+
+  it("malformed JSON is a bad_message", () => {
+    const a = connect();
+    hub.message(a, "{nope");
+    expect(a.last("fatal")?.code).toBe("bad_message");
+  });
+});
