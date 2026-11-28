@@ -65,12 +65,11 @@ test("Complete form still blocks disconnected/pending server", () => {
     ),
   );
 });
-test("401 names both credentials and offers an explicit recovery", () => {
+test("401 explains the expired session and offers an explicit recovery", () => {
   const message = connectionFailure(
     new OnlineRequestError("Session requise. (HTTP 401)", 401),
   );
-  assert(message.includes("cookie"));
-  assert(message.includes("jeton"));
+  assert(message.includes("session"));
   assert(message.includes("Reconnecter"));
   assert(message.includes("401"));
   assert.equal(

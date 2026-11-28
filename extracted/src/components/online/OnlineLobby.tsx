@@ -202,11 +202,9 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
           data-online-transport={transport ?? "none"}
           data-online-connected={connected ? "true" : "false"}
         >
-          {transport === "token"
-            ? "Session vérifiée par jeton sécurisé (cookie refusé par le navigateur)"
-            : transport === "cookie"
-              ? "Session vérifiée par cookie sécurisé"
-              : "Aucune session vérifiée"}
+          {transport === "websocket"
+            ? "Session vérifiée (connexion sécurisée en temps réel)"
+            : "Aucune session vérifiée"}
         </span>
         {!connected && (
           <>

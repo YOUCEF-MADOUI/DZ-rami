@@ -37,3 +37,18 @@ describe('multiplayer API base', () => {
     expect(isRemoteApi()).toBe(false);
   });
 });
+
+describe('multiplayer WebSocket URL', () => {
+  it('uses wss on the hosted server', async () => {
+    const { wsUrl } = await import('@/game/online/api-base');
+    process.env.NEXT_PUBLIC_API_BASE = 'https://rami.example.com';
+    expect(wsUrl()).toBe('wss://rami.example.com/ws');
+    process.env.NEXT_PUBLIC_API_BASE = 'http://localhost:8787';
+    expect(wsUrl()).toBe('ws://localhost:8787/ws');
+  });
+  it('follows the page origin when no base is configured', async () => {
+    const { wsUrl } = await import('@/game/online/api-base');
+    delete process.env.NEXT_PUBLIC_API_BASE;
+    expect(wsUrl()).toBe(`ws://${window.location.host}/ws`);
+  });
+});

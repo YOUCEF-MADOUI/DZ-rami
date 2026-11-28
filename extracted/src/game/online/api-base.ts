@@ -28,3 +28,10 @@ export function apiUrl(path = "/api/multiplayer"): string {
 export function isRemoteApi(): boolean {
   return apiBase().length > 0;
 }
+
+/** WebSocket endpoint of the online server (`wss://` on HTTPS). */
+export function wsUrl(): string {
+  const base = apiBase();
+  const origin = base || `${window.location.protocol}//${window.location.host}`;
+  return `${origin.replace(/^http/, "ws")}/ws`;
+}

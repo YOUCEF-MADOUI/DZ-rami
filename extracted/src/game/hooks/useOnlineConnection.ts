@@ -1,38 +1,54 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { OnlineSnapshot } from "../online/protocol";
-import {
-  bootstrapSession,
-  connectionFailure,
-  onlineRequest,
-  watchLoop,
-  OnlineRequestError,
-  type OnlineTransport,
-} from "../online/client";
+import { OnlineChannel, setActiveChannel, type ChannelStatus } from "../online/channel";
+import { playerIdentity, rememberSessionToken, sessionToken } from "../online/client";
+import { wsUrl } from "../online/api-base";
+
+export type OnlineTransport = "websocket";
 interface ConnectionState {
   connected: boolean;
   detail: string;
   error: string;
   transport: OnlineTransport | null;
-  /** Exact failing request, for the on-screen diagnostic. */
+  /** Last connection problem, for the on-screen diagnostic. */
   lastFailure: string;
 }
 const INITIAL: ConnectionState = {
   connected: false,
-  detail: "Vérification de la session…",
+  detail: "Connexion au serveur…",
   error: "",
   transport: null,
   lastFailure: "",
 };
-function describe(error: unknown): string {
-  if (error instanceof OnlineRequestError)
-    return `${error.method} ${error.path} → HTTP ${error.status || "réseau"} · ${error.message}`;
-  return error instanceof Error ? error.message : "Erreur inconnue.";
-}
+
+export const STATUS_TEXT: Record<ChannelStatus, Omit<ConnectionState, "lastFailure">> = {
+  connecting: { connected: false, detail: "Connexion au serveur…", error: "", transport: null },
+  open: { connected: true, detail: "Connecté en temps réel.", error: "", transport: "websocket" },
+  reconnecting: {
+    connected: false,
+    detail: "Reconnexion…",
+    error: "Connexion perdue. Reconnexion automatique en cours.",
+    transport: null,
+  },
+  saturated: {
+    connected: false,
+    detail: "Les actions sont suspendues.",
+    error: "Serveur saturé, réessaie plus tard.",
+    transport: null,
+  },
+  update_required: {
+    connected: false,
+    detail: "Les actions sont suspendues.",
+    error: "Mets à jour l'application.",
+    transport: null,
+  },
+  closed: { connected: false, detail: "Connexion fermée.", error: "", transport: null },
+};
+
 /**
- * A session counts as usable only after an authenticated round-trip proves the
- * credential reached the server. Failures are reported with the exact request,
- * HTTP status and transport, so a broken preview cannot be blamed on guesswork.
+ * Opens the WebSocket channel for the online screens. The channel reconnects
+ * by itself; `reconnect()` forces a brand-new connection.
  */
 export function useOnlineConnection(
   accept: (snapshot: OnlineSnapshot) => void,
@@ -45,87 +61,31 @@ export function useOnlineConnection(
     setAttempt((n) => n + 1);
   }, []);
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
-    const publish = (patch: Partial<ConnectionState>) => {
-      if (active) setState((current) => ({ ...current, ...patch }));
-    };
-    const run = async () => {
-      try {
-        const { reply, transport } = await bootstrapSession(controller.signal);
-        if (!active) return;
-        accept(reply.snapshot);
-        profile(reply.snapshot.name);
-        publish({
-          connected: true,
-          error: "",
-          transport,
-          lastFailure: "",
-          detail:
-            transport === "token"
-              ? "Session vérifiée par jeton aléatoire dans le corps des requêtes (cookie refusé par l’environnement)."
-              : "Session vérifiée par cookie sécurisé.",
-        });
-        heartbeat = setInterval(() => {
-          onlineRequest({ command: "heartbeat" }, { signal: controller.signal })
-            .then((result) => {
-              if (active) {
-                accept(result.snapshot);
-                publish({ connected: true, error: "" });
-              }
-            })
-            .catch((error) => {
-              if (active)
-                publish({
-                  connected: false,
-                  detail: "Les actions sont suspendues.",
-                  error: connectionFailure(error),
-                  lastFailure: describe(error),
-                });
-            });
-        }, 5000);
-        await watchLoop({
-          signal: controller.signal,
-          initialSerial: reply.snapshot.serial,
-          onSnapshot: (snapshot) => {
-            if (!active) return;
-            accept(snapshot);
-            publish({ connected: true, error: "" });
-          },
-          onStatus: (mode) =>
-            publish({
-              detail:
-                mode === "long-poll"
-                  ? "Synchronisation en temps réel active (long-poll POST authentifié)."
-                  : "Synchronisation en attente : actualisation HTTP authentifiée.",
-            }),
-          onUnavailable: (error) =>
-            publish({
-              connected: false,
-              detail: "Les actions sont suspendues.",
-              error: connectionFailure(error),
-              lastFailure: describe(error),
-            }),
-        });
-      } catch (error) {
-        publish({
-          connected: false,
-          detail: "Les actions sont suspendues.",
-          error: connectionFailure(error),
-          lastFailure: describe(error),
-        });
-      } finally {
-        clearInterval(heartbeat);
-      }
-    };
-    queueMicrotask(() => {
-      if (active) void run();
+    const channel = new OnlineChannel(wsUrl(), {
+      token: sessionToken,
+      saveToken: rememberSessionToken,
+      identity: playerIdentity,
     });
+    let first = true;
+    const offSnapshot = channel.onSnapshot((snapshot) => {
+      accept(snapshot);
+      if (first) {
+        first = false;
+        profile(snapshot.name);
+      }
+    });
+    const offStatus = channel.onStatus((status) => {
+      if (status === "closed") return;
+      const next = STATUS_TEXT[status];
+      setState({ ...next, lastFailure: next.error });
+    });
+    setActiveChannel(channel);
+    channel.start();
     return () => {
-      active = false;
-      controller.abort();
-      clearInterval(heartbeat);
+      offSnapshot();
+      offStatus();
+      setActiveChannel(null);
+      channel.close();
     };
   }, [accept, profile, attempt]);
   return { ...state, reconnect };
