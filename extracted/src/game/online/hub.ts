@@ -7,6 +7,7 @@ import { OnlineError } from "./errors";
 import { TOKEN_PATTERN } from "./protocol";
 import type { OnlineService } from "./server";
 import {
+  CLOSE_REPLACED,
   CLOSE_SATURATED,
   CLOSE_UPDATE_REQUIRED,
   MAX_MESSAGE_BYTES,
@@ -22,9 +23,14 @@ export interface HubSocket {
   token?: string;
   /** Serial of the last snapshot sent to this socket. */
   lastSerial?: number;
+  /** Client address (CF-Connecting-IP), for per-address limits. */
+  ip?: string;
 }
 
 const MAX_SOCKETS_PER_TOKEN = 4;
+/** New sessions per address per minute. */
+const NEW_SESSIONS_PER_IP = 10;
+const SATURATED_TEXT = "Serveur saturé, réessaie plus tard.";
 const encoder = new TextEncoder();
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -58,11 +64,16 @@ export class OnlineHub {
       return this.fatal(socket, "bad_message", "Message invalide.");
     }
     if (!isRecord(parsed)) return this.fatal(socket, "bad_message", "Message invalide.");
-    if (parsed.t === "hello") return this.hello(socket, parsed);
+    if (parsed.t === "hello") {
+      if (socket.token) return this.fatal(socket, "bad_message", "Message invalide.");
+      return this.hello(socket, parsed);
+    }
     if (parsed.t !== "req" || !socket.token || typeof parsed.id !== "string" || parsed.id.length > 100 || !isRecord(parsed.body))
       return this.fatal(socket, "bad_message", "Message invalide.");
+    const before = this.service.serial;
     this.request(socket, socket.token, parsed.id, parsed.body);
-    this.broadcast();
+    // Heartbeats and refused commands change nothing: no push at all.
+    if (this.service.serial !== before) this.broadcast();
   }
 
   private hello(socket: HubSocket, input: Record<string, unknown>) {
@@ -71,13 +82,16 @@ export class OnlineHub {
     const token = typeof input.token === "string" && TOKEN_PATTERN.test(input.token) ? input.token : undefined;
     const identity =
       typeof input.identity === "string" && TOKEN_PATTERN.test(input.identity) ? input.identity : undefined;
+    const before = this.service.serial;
     try {
+      if (!token && socket.ip) this.service.rate(`new-session-ip:${socket.ip}`, NEW_SESSIONS_PER_IP);
       const session = this.service.session(token, identity);
-      let open = 0;
-      for (const other of this.sockets()) if (other !== socket && other.token === session.token) open++;
-      if (open >= MAX_SOCKETS_PER_TOKEN) {
-        socket.close(CLOSE_SATURATED, "Trop de connexions simultanées.");
-        return;
+      // Newest wins: sockets left behind by a dropped network must never lock
+      // their owner out, so the oldest ones make room.
+      const same = [...this.sockets()].filter((other) => other !== socket && other.token === session.token);
+      for (const old of same.slice(0, Math.max(0, same.length - (MAX_SOCKETS_PER_TOKEN - 1)))) {
+        old.token = undefined;
+        old.close(CLOSE_REPLACED, "replaced");
       }
       this.service.touch(session.token);
       const snapshot = this.service.snapshot(session.token);
@@ -89,7 +103,7 @@ export class OnlineHub {
       socket.close(CLOSE_SATURATED, error instanceof OnlineError ? error.message : "Serveur indisponible.");
       return;
     }
-    this.broadcast();
+    if (this.service.serial !== before) this.broadcast();
   }
 
   private request(socket: HubSocket, token: string, id: string, body: Record<string, unknown>) {
@@ -112,7 +126,9 @@ export class OnlineHub {
         this.send(socket, { t: "res", id, ok: false, status: error.status, code: error.code, error: error.message });
         if (error.status === 401) this.fatal(socket, "unauthorized", error.message);
       } else {
-        this.send(socket, { t: "res", id, ok: false, status: 500, code: "", error: "Erreur du serveur." });
+        // Not a rule refusal: the storage refused the write (daily quota) or
+        // the platform failed. State was not changed (save throws first).
+        this.send(socket, { t: "res", id, ok: false, status: 503, code: "saturated", error: SATURATED_TEXT });
       }
     }
   }
@@ -124,8 +140,9 @@ export class OnlineHub {
 
   /** Sends every authenticated socket its own snapshot when something changed. */
   broadcast(): void {
+    const serial = this.service.serial;
     for (const socket of this.sockets()) {
-      if (!socket.token) continue;
+      if (!socket.token || serial <= (socket.lastSerial ?? -1)) continue;
       try {
         const snapshot = this.service.snapshot(socket.token);
         if (snapshot.serial <= (socket.lastSerial ?? -1)) continue;

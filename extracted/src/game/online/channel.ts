@@ -6,6 +6,7 @@
  */
 import type { OnlineSnapshot } from "./protocol";
 import {
+  CLOSE_REPLACED,
   CLOSE_SATURATED,
   CLOSE_UPDATE_REQUIRED,
   PROTOCOL_VERSION,
@@ -37,6 +38,8 @@ export type ChannelStatus =
   | "reconnecting"
   | "saturated"
   | "update_required"
+  /** Another tab or device with the same session took over. */
+  | "replaced"
   | "closed";
 
 export interface ChannelOptions {
@@ -87,7 +90,48 @@ export class OnlineChannel {
 
   start(): void {
     this.stopped = false;
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", this.onOnline);
+      document.addEventListener("visibilitychange", this.onVisible);
+    }
     this.connect();
+  }
+
+  /** Network is back: do not wait for the back-off. */
+  private onOnline = () => {
+    if (this.stopped || this.socket) return;
+    clearTimeout(this.retry);
+    this.connect();
+  };
+
+  /** Back from background: prove the socket is alive (a timeout reconnects). */
+  private onVisible = () => {
+    if (document.visibilityState === "visible" && this.welcomed)
+      this.request({ command: "heartbeat" }).catch(() => {});
+  };
+
+  private removeListeners() {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("online", this.onOnline);
+    document.removeEventListener("visibilitychange", this.onVisible);
+  }
+
+  /**
+   * No answer in time on an open socket: the connection is probably half-open
+   * (mobile network lost without a close). Drop it and reconnect.
+   */
+  private forceReconnect() {
+    const socket = this.socket;
+    if (!socket || !this.welcomed || this.stopped) return;
+    this.socket = null;
+    this.welcomed = false;
+    this.stopHeartbeat();
+    try {
+      socket.close();
+    } catch {
+      // already gone
+    }
+    this.scheduleReconnect(1006);
   }
 
   onSnapshot(cb: (s: OnlineSnapshot) => void): () => void {
@@ -108,6 +152,7 @@ export class OnlineChannel {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new OnlineRequestError(TIMEOUT_MESSAGE));
+        this.forceReconnect();
       }, this.opts.timeoutMs ?? 12000);
       this.pending.set(id, { id, body, resolve, reject, timer });
       if (this.welcomed) this.sendReq(id, body);
@@ -116,6 +161,7 @@ export class OnlineChannel {
 
   close(): void {
     this.stopped = true;
+    this.removeListeners();
     clearTimeout(this.retry);
     this.stopHeartbeat();
     for (const p of this.pending.values()) {
@@ -241,6 +287,18 @@ export class OnlineChannel {
     if (code === CLOSE_UPDATE_REQUIRED) {
       this.stopped = true;
       this.setStatus("update_required");
+      return;
+    }
+    if (code === CLOSE_REPLACED) {
+      // Reconnecting would in turn kick the newer connection: stop here.
+      this.stopped = true;
+      this.removeListeners();
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new OnlineRequestError("Session ouverte sur un autre onglet ou appareil."));
+      }
+      this.pending.clear();
+      this.setStatus("replaced");
       return;
     }
     this.attempt++;

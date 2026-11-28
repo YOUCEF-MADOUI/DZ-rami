@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { OnlineService } from "../online/server";
 import { MemoryPersistence } from "../online/store";
 import { OnlineHub, type HubSocket } from "../online/hub";
@@ -11,6 +11,7 @@ class FakeSocket implements HubSocket {
   closedWith: [number, string] | null = null;
   token?: string;
   lastSerial?: number;
+  ip?: string;
   send(data: string) {
     this.sent.push(JSON.parse(data));
   }
@@ -124,12 +125,67 @@ describe("OnlineHub", () => {
     expect(second.ok && second.message).toBe("Action déjà reçue.");
   });
 
-  it("limits a token to 4 sockets", () => {
+  it("a 5th socket for a token replaces the oldest one", () => {
     const a = connect();
     const token = a.last("welcome")!.token;
     for (let i = 0; i < 3; i++) connect(token);
     const fifth = connect(token);
-    expect(fifth.closedWith?.[0]).toBe(4290);
+    expect(fifth.closedWith).toBeNull();
+    expect(fifth.last("welcome")?.token).toBe(token);
+    expect(a.closedWith?.[0]).toBe(4000);
+  });
+
+  it("a heartbeat does not rebuild other players' snapshots", () => {
+    const players = Array.from({ length: 10 }, () => connect());
+    const spy = vi.spyOn(service, "snapshot");
+    req(players[0], { command: "heartbeat" });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a snapshot does not clone the store when nothing is stale", () => {
+    const a = connect();
+    req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { playerCount: 2 } });
+    const spy = vi.spyOn(globalThis, "structuredClone");
+    service.snapshot(a.last("welcome")!.token);
+    const wholeStore = spy.mock.calls.filter(([v]) => !!v && typeof v === "object" && "rooms" in (v as object));
+    expect(wholeStore).toHaveLength(0);
+  });
+
+  it("a storage failure during a command reads as saturation", () => {
+    const a = connect();
+    vi.spyOn(service, "command").mockImplementation(() => {
+      throw new Error("SQLITE_FULL: rows written limit");
+    });
+    const res = req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { playerCount: 2 } });
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.status).toBe(503);
+    expect(res.ok === false && res.code).toBe("saturated");
+    expect(res.ok === false && res.error).toBe("Serveur saturé, réessaie plus tard.");
+  });
+
+  it("only one hello per socket", () => {
+    const a = connect();
+    hub.message(a, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION }));
+    expect(a.last("fatal")?.code).toBe("bad_message");
+  });
+
+  it("limits new sessions per address", () => {
+    const opened: FakeSocket[] = [];
+    for (let i = 0; i < 11; i++) {
+      const s = new FakeSocket();
+      s.ip = "203.0.113.7";
+      sockets.push(s);
+      hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION }));
+      opened.push(s);
+    }
+    expect(opened[9].closedWith).toBeNull();
+    expect(opened[10].closedWith?.[0]).toBe(4290);
+    // Another address is not affected.
+    const other = new FakeSocket();
+    other.ip = "198.51.100.1";
+    sockets.push(other);
+    hub.message(other, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION }));
+    expect(other.last("welcome")).toBeDefined();
   });
 
   it("rule refusal becomes ok:false", () => {

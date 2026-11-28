@@ -43,6 +43,12 @@ export const STATUS_TEXT: Record<ChannelStatus, Omit<ConnectionState, "lastFailu
     error: "Mets à jour l'application.",
     transport: null,
   },
+  replaced: {
+    connected: false,
+    detail: "Les actions sont suspendues.",
+    error: "Ta session est ouverte sur un autre onglet ou appareil. Clique sur Reconnecter pour jouer ici.",
+    transport: null,
+  },
   closed: { connected: false, detail: "Connexion fermée.", error: "", transport: null },
 };
 

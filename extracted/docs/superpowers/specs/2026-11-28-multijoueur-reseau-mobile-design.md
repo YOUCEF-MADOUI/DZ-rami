@@ -92,7 +92,13 @@ Quotas gratuits Cloudflare vérifiés le 28/11/2026 (docs Durable Objects) :
 uniquement ; un message WebSocket entrant compte 1/20 de requête, les sortants
 ne comptent pas ; l'API d'hibernation évite de payer la durée d'un salon inactif.
 Une manche à 4 joueurs ≈ quelques centaines de messages ≈ quelques dizaines de
-requêtes → des milliers de parties par jour.
+requêtes. *Révisé après la phase 1* : la limite qui arrive en premier est
+celle des **lignes écrites** (100 000/jour). Chaque action écrit 3 lignes (la
+table, la session, un compteur), et chaque table active en écrit 3 de plus par
+minute. Cela donne environ 30 000 actions par jour, soit de l'ordre de
+150 manches à 4 joueurs : largement assez entre amis, pas pour un jeu public.
+Le heartbeat de 5 s compte aussi : un joueur connecté toute la journée
+consomme environ 860 requêtes.
 
 ## 5. Architecture cible
 

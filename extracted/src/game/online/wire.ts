@@ -4,6 +4,8 @@ import type { OnlineSnapshot } from "./protocol";
 export const PROTOCOL_VERSION = 1;
 /** Incoming messages above this size are refused (same limit as the old HTTP API). */
 export const MAX_MESSAGE_BYTES = 16384;
+/** Close code: a newer connection of the same session took this one's place. */
+export const CLOSE_REPLACED = 4000;
 /** Close code: client too old. */
 export const CLOSE_UPDATE_REQUIRED = 4001;
 /** Close code: server saturated (quota, too many connections). */

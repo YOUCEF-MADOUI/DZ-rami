@@ -7,6 +7,7 @@ import type { Env } from "./index";
 interface Attachment {
   token?: string;
   lastSerial?: number;
+  ip?: string;
 }
 
 /**
@@ -53,14 +54,19 @@ export class RamiServer extends DurableObject<Env> {
       set lastSerial(lastSerial) {
         write({ lastSerial });
       },
+      get ip() {
+        return read().ip;
+      },
     };
     this.wrappers.set(ws, wrapper);
     return wrapper;
   }
 
-  async fetch(): Promise<Response> {
+  async fetch(request: Request): Promise<Response> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
+    // Address of the client, for the per-address new-session limit.
+    pair[1].serializeAttachment({ ip: request.headers.get("CF-Connecting-IP") ?? undefined });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 

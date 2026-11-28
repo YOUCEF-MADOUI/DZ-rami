@@ -195,6 +195,35 @@ describe("OnlineChannel", () => {
     expect(error.message).toContain("Le serveur ne répond pas");
   });
 
+  it("a timed-out request forces a reconnection (half-open socket)", async () => {
+    make({ timeoutMs: 10 });
+    welcome();
+    const first = latest();
+    await channel.request({ command: "start" }).catch(() => {});
+    await tick();
+    expect(first.readyState).toBe(3);
+    expect(latest()).not.toBe(first);
+    expect(statuses).toContain("reconnecting");
+  });
+
+  it("the device coming back online reconnects at once", () => {
+    make({ backoffMs: () => 60_000 });
+    welcome();
+    latest().drop(1006);
+    const count = FakeSocket.all.length;
+    window.dispatchEvent(new Event("online"));
+    expect(FakeSocket.all.length).toBe(count + 1);
+  });
+
+  it("a socket replaced by a newer one stops reconnecting", async () => {
+    make();
+    welcome();
+    latest().drop(4000);
+    await tick();
+    expect(statuses.at(-1)).toBe("replaced");
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
   it("close rejects pending requests and stops", async () => {
     make();
     welcome();
@@ -213,5 +242,6 @@ describe("connection texts", () => {
     expect(STATUS_TEXT.saturated.error).toBe("Serveur saturé, réessaie plus tard.");
     expect(STATUS_TEXT.update_required.error).toBe("Mets à jour l'application.");
     expect(STATUS_TEXT.open.connected).toBe(true);
+    expect(STATUS_TEXT.replaced.connected).toBe(false);
   });
 });

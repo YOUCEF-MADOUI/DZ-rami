@@ -38,6 +38,10 @@ import type { OnlineSnapshot, RoomSummary, RoomView } from "./protocol";
 const PRESENCE_MS = 15000;
 /** A never-started table with nobody connected is abandoned after this delay. */
 const ABANDONED_LOBBY_MS = 90000;
+/** Session lifetime after the last saved activity. */
+const SESSION_MS = 30 * 86400000;
+/** A session that never took a name is forgotten after this idle time. */
+const ANONYMOUS_SESSION_MS = 3600000;
 const fail = (message: string, status = 400, code = ""): never => {
   throw new OnlineError(message, status, code);
 };
@@ -206,19 +210,27 @@ export class OnlineService {
    *    for the whole retention window;
    *  - a started game keeps its seats until the retention window expires.
    */
+  /** Serial of the latest saved change (the snapshot `serial`). */
+  get serial(): number {
+    return this.data.sequence ?? 0;
+  }
+  /** Empty, abandoned or expired: the table must be removed. */
+  private stale(room: Room): boolean {
+    const last = Math.max(
+      room.updated,
+      ...room.members.map((m) => this.seenAt(m.session)),
+    );
+    const empty = room.members.length === 0;
+    const abandoned =
+      !room.state &&
+      !this.present(room) &&
+      this.now() - last > ABANDONED_LOBBY_MS;
+    const expired = this.now() - last > this.retentionMinutes * 60000;
+    return empty || abandoned || expired;
+  }
   private prune(next: Store) {
     for (const room of Object.values(next.rooms)) {
-      const last = Math.max(
-        room.updated,
-        ...room.members.map((m) => this.seenAt(m.session)),
-      );
-      const empty = room.members.length === 0;
-      const abandoned =
-        !room.state &&
-        !this.present(room) &&
-        this.now() - last > ABANDONED_LOBBY_MS;
-      const expired = this.now() - last > this.retentionMinutes * 60000;
-      if (empty || abandoned || expired) {
+      if (this.stale(room)) {
         delete next.rooms[room.id];
         for (const member of room.members)
           if (next.sessions[member.session])
@@ -227,8 +239,15 @@ export class OnlineService {
           if (next.sessions[sp.session]) delete next.sessions[sp.session].roomId;
       }
     }
-    for (const [key, s] of Object.entries(next.sessions))
-      if (s.expires < this.now() && !s.roomId) delete next.sessions[key];
+    for (const [key, s] of Object.entries(next.sessions)) {
+      if (s.roomId) continue;
+      // `expires` is last activity + 30 days.
+      const idle = this.now() - (s.expires - SESSION_MS);
+      // Sessions that never took a name are forgotten after an hour, so
+      // anonymous connections cannot fill the session cap for a month.
+      if (s.expires < this.now() || (!s.name && idle > ANONYMOUS_SESSION_MS))
+        delete next.sessions[key];
+    }
   }
   rate(key: string, max = 100) {
     const old = this.limits.get(key);
@@ -343,13 +362,11 @@ export class OnlineService {
   snapshot(token: string): OnlineSnapshot {
     const { key, session } = this.auth(token);
     // Opportunistic sweep: expired/ghost tables never reach the lobby list.
-    {
+    // Cheap check first: the store is only cloned when a table must go.
+    if (Object.values(this.data.rooms).some((r) => this.stale(r))) {
       const next = clone(this.data);
       this.prune(next);
-      if (
-        Object.keys(next.rooms).length !== Object.keys(this.data.rooms).length
-      )
-        this.save(next);
+      this.save(next);
     }
     const room = session.roomId ? this.data.rooms[session.roomId] : undefined;
     const active = (r: Room) =>

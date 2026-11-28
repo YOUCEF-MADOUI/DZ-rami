@@ -74,3 +74,19 @@ describe("online persistence", () => {
     expect(storeFromEntries([])).toBeNull();
   });
 });
+
+describe("session cleanup", () => {
+  it("forgets anonymous sessions idle for more than an hour", () => {
+    let now = 1_700_000_000_000;
+    const p = new MemoryPersistence();
+    const svc = new OnlineService(p, () => now);
+    for (let i = 0; i < 5; i++) svc.session();
+    const kept = svc.session().token;
+    svc.command(kept, { command: "create", requestId: "k", name: "Ali", tableName: "Reste", private: false, config: { playerCount: 2 } });
+    now += 2 * 3600_000;
+    svc.touch(kept);
+    svc.session();
+    const sessions = [...p.entries.keys()].filter((k) => k.startsWith("session:"));
+    expect(sessions).toHaveLength(2); // the named player + the new one
+  });
+});

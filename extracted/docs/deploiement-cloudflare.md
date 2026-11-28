@@ -44,7 +44,9 @@ Prends un sous-domaine, par exemple `rami.ton-domaine.com`. Dans
 ```
 
 - `PUBLIC_HOST` : seule origine web autorisée à ouvrir le WebSocket (en plus de
-  l'app Android, déjà autorisée).
+  l'app Android, déjà autorisée). Ouvrir le jeu depuis une autre adresse (par
+  exemple `*.workers.dev`) laisse le mode en ligne en « Reconnexion… » : utilise
+  toujours l'adresse de `PUBLIC_HOST`.
 - `custom_domain: true` : Cloudflare crée lui-même l'enregistrement DNS et le
   certificat HTTPS. Le sous-domaine **ne doit pas** déjà exister dans tes DNS.
 - Laisse `DEV_ORIGINS` vide en production.
@@ -99,11 +101,15 @@ Limites du plan gratuit (par jour) :
 | Lignes écrites (stockage) | 100 000 |
 | Stockage | 5 Go |
 
-Pour une partie entre amis, on reste très loin de ces limites : les messages
-WebSocket reçus comptent pour 1/20 de requête, et chaque action n'écrit que
-2 à 3 lignes (la table, ta session, un compteur). Si une limite est atteinte, les joueurs voient « Serveur saturé,
-réessaie plus tard. » jusqu'au lendemain (remise à zéro à 00:00 UTC), et rien
-n'est facturé.
+Ordre de grandeur : chaque action écrit 3 lignes (la table, ta session, un
+compteur) et chaque table active 3 lignes de plus par minute, soit environ
+30 000 actions par jour, de l'ordre de **150 manches à 4 joueurs**. Un joueur
+connecté envoie un signal de présence toutes les 5 s (environ 860 requêtes s'il
+reste connecté toute la journée). C'est largement assez entre amis.
+
+Si une limite est atteinte, les joueurs voient « Serveur saturé, réessaie plus
+tard. » jusqu'au lendemain (remise à zéro à 00:00 UTC), et rien n'est facturé :
+le plan gratuit refuse, il ne facture pas.
 
 ## Développement local
 
