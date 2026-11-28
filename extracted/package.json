@@ -20,7 +20,10 @@
     "test:online-rules-browser": "echo \"Utilisez scripts/test-online-rules-browser.cjs avec NODE_PATH vers les outils navigateur\"",
     "test:online-ui-parity": "echo \"Lancez scripts/test-online-ui-parity.cjs avec NODE_PATH vers les outils navigateur\"",
     "test:online-seat": "tsx src/game/tests/online-seat-tests.ts",
-    "test:vitest": "vitest run"
+    "test:vitest": "vitest run",
+    "worker:dev": "npm --prefix worker run dev",
+    "worker:test": "npm --prefix worker test",
+    "worker:deploy": "npm --prefix worker run deploy"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",

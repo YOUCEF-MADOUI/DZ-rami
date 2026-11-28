@@ -1,0 +1,82 @@
+import { DurableObject } from "cloudflare:workers";
+import { OnlineService } from "../../src/game/online/server";
+import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
+import { DoPersistence } from "./do-persistence";
+import type { Env } from "./index";
+
+interface Attachment {
+  token?: string;
+  lastSerial?: number;
+}
+
+/**
+ * The whole online multiplayer in one Durable Object. Sockets use the
+ * hibernation API: their token and last pushed serial live in the socket
+ * attachment, so they survive the object being evicted from memory.
+ */
+export class RamiServer extends DurableObject<Env> {
+  private service!: OnlineService;
+  private hub!: OnlineHub;
+  private wrappers = new WeakMap<WebSocket, HubSocket>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(async () => {
+      this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now());
+      this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)));
+    });
+  }
+
+  private wrap(ws: WebSocket): HubSocket {
+    let wrapper = this.wrappers.get(ws);
+    if (wrapper) return wrapper;
+    const read = (): Attachment => (ws.deserializeAttachment() as Attachment | null) ?? {};
+    const write = (patch: Attachment) => {
+      try {
+        ws.serializeAttachment({ ...read(), ...patch });
+      } catch {
+        // Socket already closed: nothing left to remember.
+      }
+    };
+    wrapper = {
+      send: (data) => ws.send(data),
+      close: (code, reason) => ws.close(code, reason),
+      get token() {
+        return read().token;
+      },
+      set token(token) {
+        write({ token });
+      },
+      get lastSerial() {
+        return read().lastSerial;
+      },
+      set lastSerial(lastSerial) {
+        write({ lastSerial });
+      },
+    };
+    this.wrappers.set(ws, wrapper);
+    return wrapper;
+  }
+
+  async fetch(): Promise<Response> {
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message !== "string") {
+      ws.close(1003, "bad_message");
+      return;
+    }
+    this.hub.message(this.wrap(ws), message);
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    this.hub.closed(this.wrap(ws));
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.hub.closed(this.wrap(ws));
+  }
+}

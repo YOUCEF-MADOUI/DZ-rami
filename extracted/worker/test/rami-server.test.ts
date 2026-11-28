@@ -1,0 +1,146 @@
+import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { describe, it, expect } from "vitest";
+import { OnlineService } from "../../src/game/online/server";
+import { DoPersistence } from "../src/do-persistence";
+import { PROTOCOL_VERSION } from "../../src/game/online/wire";
+
+type Msg = { t: string; id?: string; ok?: boolean; token?: string; snapshot?: Snap; status?: number };
+type Snap = {
+  serial: number;
+  room: {
+    id: string;
+    revision: number;
+    count: number;
+    game: {
+      currentPlayerId: string;
+      viewerId: string;
+      localHand: { id: string }[];
+      actions: { canDraw: boolean; canDiscard: boolean } | null;
+    } | null;
+  } | null;
+};
+
+class Client {
+  messages: Msg[] = [];
+  private waiters: (() => void)[] = [];
+  private n = 0;
+  constructor(public ws: WebSocket) {
+    ws.accept();
+    ws.addEventListener("message", (e) => {
+      this.messages.push(JSON.parse(e.data as string));
+      for (const w of this.waiters.splice(0)) w();
+    });
+  }
+  static async open(origin = "https://rami.example.com", token?: string) {
+    const res = await SELF.fetch("https://rami.example.com/ws", { headers: { Upgrade: "websocket", Origin: origin } });
+    expect(res.status).toBe(101);
+    const client = new Client(res.webSocket!);
+    client.ws.send(JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, token }));
+    await client.until((m) => m.t === "welcome");
+    return client;
+  }
+  async until(match: (m: Msg) => boolean, timeout = 3000): Promise<Msg> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const found = [...this.messages].reverse().find(match);
+      if (found) return found;
+      if (Date.now() > deadline) throw new Error("timeout waiting for message");
+      await new Promise<void>((r) => {
+        this.waiters.push(r);
+        setTimeout(r, 50);
+      });
+    }
+  }
+  async req(body: Record<string, unknown>) {
+    const id = `q${++this.n}`;
+    this.ws.send(JSON.stringify({ t: "req", id, body }));
+    return this.until((m) => m.t === "res" && m.id === id);
+  }
+  snap(): Snap {
+    return [...this.messages].reverse().find((m) => m.snapshot)!.snapshot!;
+  }
+  token() {
+    return this.messages.find((m) => m.t === "welcome")!.token!;
+  }
+}
+
+let tables = 0;
+async function startedTable() {
+  const a = await Client.open(),
+    b = await Client.open();
+  const created = await a.req({ command: "create", name: "Ali", tableName: `T${++tables}`, private: false, config: { playerCount: 2 } });
+  expect(created).toMatchObject({ ok: true });
+  await b.req({ command: "join", name: "Bob", tableId: a.snap().room!.id });
+  await a.until((m) => !!m.snapshot && m.snapshot.serial >= b.snap().serial);
+  await a.req({ command: "ready", ready: true, revision: a.snap().room!.revision });
+  await b.until((m) => !!m.snapshot && m.snapshot.serial >= a.snap().serial);
+  await b.req({ command: "ready", ready: true, revision: b.snap().room!.revision });
+  // Wait for the push caused by B before acting on A's view.
+  await a.until((m) => !!m.snapshot && m.snapshot.serial >= b.snap().serial);
+  const started = await a.req({ command: "start", revision: a.snap().room!.revision });
+  expect(started).toMatchObject({ ok: true });
+  await b.until((m) => !!m.snapshot && m.snapshot.serial >= a.snap().serial);
+  return { a, b };
+}
+
+describe("worker", () => {
+  it("serves the static site and healthz", async () => {
+    expect((await SELF.fetch("https://rami.example.com/")).status).toBe(200);
+    const health = await SELF.fetch("https://rami.example.com/healthz");
+    expect(await health.text()).toBe("ok");
+  });
+
+  it("refuses a foreign origin", async () => {
+    const res = await SELF.fetch("https://rami.example.com/ws", {
+      headers: { Upgrade: "websocket", Origin: "https://evil.example" },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("accepts the capacitor origin", async () => {
+    const client = await Client.open("https://localhost");
+    expect(client.token()).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("two clients play a turn", async () => {
+    const { a, b } = await startedTable();
+    const clients = [a, b];
+    const game = a.snap().room!.game!;
+    const current = clients.find((c) => c.snap().room!.game!.viewerId === game.currentPlayerId)!;
+    const other = clients.find((c) => c !== current)!;
+    let actions = current.snap().room!.game!.actions!;
+    if (actions.canDraw) {
+      expect((await current.req({ command: "action", action: { type: "draw" }, revision: current.snap().room!.revision })).ok).toBe(true);
+      actions = current.snap().room!.game!.actions!;
+    }
+    expect(actions.canDiscard).toBe(true);
+    const card = current.snap().room!.game!.localHand[0].id;
+    const res = await current.req({ command: "action", action: { type: "discard", cardId: card }, revision: current.snap().room!.revision });
+    expect(res.ok).toBe(true);
+    const pushed = await other.until(
+      (m) => {
+        const g = m.snapshot?.room?.game;
+        return m.t === "snap" && !!g && g.currentPlayerId === g.viewerId;
+      },
+    );
+    expect(pushed.snapshot!.room!.game!.actions).not.toBeNull();
+  });
+
+  it("reloads rooms after eviction", async () => {
+    const { a } = await startedTable();
+    const roomId = a.snap().room!.id;
+    const token = a.token();
+    const stub = env.RAMI.get(env.RAMI.idFromName("main"));
+    await runInDurableObject(stub, (_instance, state) => {
+      const fresh = new OnlineService(new DoPersistence(state.storage), () => Date.now());
+      fresh.touch(token);
+      const room = fresh.snapshot(token).room!;
+      expect(room.id).toBe(roomId);
+      expect(room.game?.localHand.length).toBeGreaterThan(0);
+    });
+    await evictDurableObject(stub);
+    const back = await Client.open("https://rami.example.com", token);
+    expect(back.snap().room?.id).toBe(roomId);
+    expect(back.snap().room?.game?.localHand.length).toBeGreaterThan(0);
+  });
+});
