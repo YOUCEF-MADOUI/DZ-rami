@@ -7,18 +7,17 @@ Android, sans réécriture.
 
 - **Solo, 2 contre 2 et multijoueur local** : fonctionnent **hors-ligne**, sans
   réseau, dès la première version.
-- **Multijoueur en ligne** : disponible dans un second temps, en pointant l'app
-  vers un serveur HTTPS hébergé (`NEXT_PUBLIC_API_BASE`).
+- **Multijoueur en ligne** : l'app se connecte au Worker Cloudflare
+  (`NEXT_PUBLIC_API_BASE`, voir `docs/deploiement-cloudflare.md`).
 
 ## Ce qui est déjà prêt dans le dépôt
 
 | Fichier | Rôle |
 |---|---|
-| `next.config.ts` | `DZ_MOBILE_EXPORT=1` bascule en `output: "export"` (le build web reste inchangé). |
-| `tsconfig.mobile.json` | Typecheck du build mobile : application seulement, sans tests ni routes API. |
-| `scripts/build-mobile.mjs` | Export statique dans `out/` : sort `src/app/api` du build (puis le restaure), vérifie `out/index.html`, accepte `--api-base`. |
+| `next.config.ts` | `output: "export"` : un seul export statique pour le site et l'app. |
+| `scripts/build-mobile.mjs` | Export statique dans `out/` avec l'adresse du serveur intégrée (`--api-base`), vérifie `out/index.html`. |
 | `capacitor.config.json` | `webDir: "out"`, `androidScheme: "https"` (origine stable pour `localStorage`), `appId: dz.rami.app`. |
-| `src/game/online/api-base.ts` | `apiBase()`, `apiUrl()`, `isRemoteApi()` : même origine sur le web, serveur distant dans l'app. |
+| `src/game/online/api-base.ts` | `apiBase()`, `wsUrl()` : même origine sur le web, serveur distant (`wss://…/ws`) dans l'app. |
 
 ### Construire l'export
 
@@ -27,7 +26,7 @@ Android, sans réécriture.
 npm run build:mobile
 
 # Version avec le multijoueur en ligne (serveur HTTPS obligatoire)
-npm run build:mobile -- --api-base https://dz-rami.example.com
+npm run build:mobile -- --api-base https://rami.example.com
 ```
 
 L'export pèse environ **2,7 Mo** (dont 1,7 Mo de cartes PNG).
@@ -121,17 +120,17 @@ tester, impossible à distribuer. `versionCode` / `versionName` sont dans
 
 ## Multijoueur en ligne depuis l'app
 
-Le client conserve **deux transports** : cookie (web) et **jeton dans le corps**
-(`sessionToken`), prévu justement pour les environnements qui refusent les
-cookies. Dans l'app, les requêtes sont cross-origin : le serveur doit répondre
+L'app ouvre un WebSocket vers `wss://<serveur>/ws`. Son origine
+(`https://localhost`, grâce à `androidScheme: "https"`) est déjà autorisée par
+le Worker : aucun réglage CORS ni cookie. Le jeton de session et l'identité de
+l'appareil sont gardés dans `localStorage` et survivent à la fermeture de l'app.
 
-- `Access-Control-Allow-Origin: https://localhost` (origine Capacitor) ou
-  `https://dz.rami.app` si tu utilises un domaine custom ;
-- `Access-Control-Allow-Credentials: true` si le cookie doit passer ;
-- sinon, le transport par jeton fonctionne seul : rien d'autre à faire côté app.
+Sans `--api-base`, l'app cherche le serveur sur sa propre origine, qui n'existe
+pas : le mode en ligne affiche « Reconnexion… ». Solo, 2 contre 2 et multijoueur
+local restent 100 % hors-ligne dans tous les cas.
 
-Sans `--api-base`, l'app reste **100 % hors-ligne** : le bouton Multijoueur
-signale simplement que le serveur n'est pas configuré.
+Si l'app installée est trop ancienne pour le serveur (`PROTOCOL_VERSION`), elle
+affiche « Mets à jour l'application. » : il faut installer le nouvel APK.
 
 ## Ordre de travail conseillé
 
@@ -141,7 +140,7 @@ signale simplement que le serveur n'est pas configuré.
 | **1. Coquille Android** | `cap add android`, bouton retour, safe areas, `100dvh` | ✅ fait |
 | **2. Finition** | icônes, splash, écran maintenu allumé, orientation, thème | ✅ fait |
 | **3. APK signé** | config de signature prête ; `gradlew assembleRelease` sur un poste avec JDK 17 + SDK 35 | reste la compilation |
-| **4. En ligne (option)** | serveur HTTPS + `--api-base`, CORS | plus tard |
+| **4. En ligne** | Worker Cloudflare + Durable Object (`worker/`), client WebSocket | ✅ fait — reste le déploiement sur le domaine |
 
 ## Vérifications
 
@@ -149,13 +148,13 @@ signale simplement que le serveur n'est pas configuré.
 npm run typecheck          # web + tests
 npm run lint
 npm test                   # moteur, UI, en ligne
-npm run build              # build web inchangé
-npm run build:mobile       # export Android (out/)
+npm run build              # export statique (site)
+npm run build:mobile       # export Android (out/), avec --api-base pour le serveur
 npm run android:sync       # export + copie dans android/
 npm run android:verify     # 25 contrôles du projet Android (sans SDK)
 ```
 
-Les tests `api-base.test.ts` garantissent que le web reste en URL relative et
-que l'app utilise bien l'URL absolue configurée ; `android-back.test.ts` couvre
+Les tests `api-base.test.ts` garantissent que le web suit sa propre origine et
+que l'app utilise bien `wss://<serveur>/ws` ; `android-back.test.ts` couvre
 le bouton retour (no-op hors Capacitor, sortie de l'app seulement depuis
 l'accueil).

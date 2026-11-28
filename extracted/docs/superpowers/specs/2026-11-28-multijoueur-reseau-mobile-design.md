@@ -106,10 +106,10 @@ requêtes → des milliers de parties par jour.
   ┌─────────────────────────────┴───┐        ┌────────────┴──────────────────────┐
   │ Worker  rami.<domaine>          │        │ Téléphone HÔTE (app)               │
   │  • sert le site statique        │        │  • RoomCore dans la WebView        │
-  │  • /ws/lobby → DO Lobby         │        │  • plugin natif « LanSocket » :    │
-  │  • /ws/room/:id → DO Room(id)   │        │    serveur WebSocket sur le Wi-Fi  │
-  │ DO Room = RoomCore + stockage   │        │  • affiche un QR code              │
-  │   SQLite + WebSocket hibernés   │        └────────────▲──────────────────────┘
+  │  • /ws → DO RamiServer (unique) │        │  • plugin natif « LanSocket » :    │
+  │    OnlineService + OnlineHub    │        │    serveur WebSocket sur le Wi-Fi  │
+  │  + stockage SQLite du DO        │        │  • affiche un QR code              │
+  │  + WebSockets hibernés          │        └────────────▲──────────────────────┘
   └──────────────▲──────────────────┘                     │ ws://IP:port (LAN)
                  │ wss://                                  │
         ┌────────┴─────────────────────────────────────────┴────────┐
@@ -123,6 +123,12 @@ requêtes → des milliers de parties par jour.
 
 ### 5.1 Cœur de salon (`src/game/room/`)
 
+> **Révisé par la phase 1** : en ligne, aucune extraction n'a été nécessaire.
+> `OnlineService` et `OnlineHub` sont déjà indépendants de la plateforme
+> (crypto pure-JS, persistance injectée, `MemoryPersistence`) et l'hôte LAN
+> pourra les réutiliser tels quels. L'extraction de `RoomCore` décrite
+> ci-dessous ne sera faite que si la phase 2 la justifie.
+
 Extraire d'`OnlineService` tout ce qui concerne **un salon** dans une classe
 `RoomCore` sans dépendance Node ni stockage :
 
@@ -135,8 +141,8 @@ Extraire d'`OnlineService` tout ce qui concerne **un salon** dans une classe
   révision optimiste, 128 derniers `requestId`, toutes les actions de jeu.
 
 Ce qui relevait de **plusieurs salons** (liste des tables, sessions globales,
-nettoyage) sort du cœur et va dans le Lobby (en ligne) ou disparaît (LAN : un
-seul salon par hôte).
+nettoyage) reste dans `OnlineService` (en ligne) ou disparaît (LAN : un seul
+salon par hôte).
 
 **Identité d'appareil et reprise de siège** *[choix]* : on conserve l'identité
 persistante actuelle (`dz-rami:player-identity:v1`, passée en `localStorage`).
@@ -149,7 +155,7 @@ c'est la garantie de non-régression des règles en ligne. Répartition
 *[choix]* : les tests d'un salon (sièges, prêt, hôte, spectateurs,
 remplacement, actions, révisions, idempotence) visent `RoomCore` ; les tests
 multi-salons (liste des tables, une table à la fois par joueur, recherche par
-nom, plafonds de sessions/tables, nettoyage) visent le **Lobby** ; les tests de
+nom, plafonds de sessions/tables, nettoyage) visent `OnlineService` ; les tests de
 présence par heartbeat sont **réécrits** pour la présence par WebSocket
 (ouverture/fermeture), avec le même sens : un joueur déconnecté apparaît
 déconnecté, puis libère sa place selon les mêmes délais.
@@ -168,47 +174,51 @@ Le serveur pousse un instantané **propre à chaque joueur** (projection privée
 vient de l'ouverture/fermeture du WebSocket ; les pings utilisent la
 réponse automatique de Cloudflare (sans réveiller l'objet).
 
-### 5.3 En ligne : Worker + Durable Objects
+### 5.3 En ligne : Worker + un Durable Object (révisé par le plan de la phase 1)
 
-- **Un seul Worker** sur `rami.<domaine>` *[choix du sous-domaine : à confirmer
-  par Youcef]* :
-  - sert l'export statique du site (assets statiques du Worker, gratuit) ;
-  - `POST /api/session` : délivre un jeton ;
-  - `GET /ws/lobby` → DO **Lobby** (singleton) : liste des tables publiques,
-    création de salon ;
-  - `GET /ws/room/:id` → DO **Room** (un par salon) : `RoomCore` + stockage
-    SQLite du DO + WebSockets en hibernation.
-- **Lobby ↔ Room** *[choix]* : le DO Lobby tient l'index des salons (id, nom —
-  privés compris —, résumé `RoomSummary`) et la table `identité → salon`.
-  Il impose « une table à la fois par joueur », résout un `join` par **nom**,
-  et dit à un client rechargé dans quel salon il était. Chaque DO Room envoie
-  son résumé (nombre, statut, spectateurs) au Lobby à chaque changement.
-  Côté client : un WebSocket vers le Lobby tant qu'on parcourt les tables, puis
-  un WebSocket vers le salon une fois dedans (le Lobby est alors fermé ;
-  `tables` vaut `[]`). `OnlineSnapshot` garde sa forme : `OnlineLobby` ne voit
-  pas la différence.
-- **Version du protocole** *[choix]* : chaque connexion annonce
-  `protocolVersion` ; en cas d'écart, le serveur (ou l'hôte LAN) répond
-  « Mets à jour l'application » avec le lien de téléchargement. Les APK
-  installés à la main ne se mettent pas à jour seuls : ce garde-fou existe dès
-  la v1.
-- **Sessions** *[choix]* : jeton signé HMAC-SHA256 (secret du Worker)
-  contenant `playerId`, nom, expiration — vérifiable par n'importe quel DO sans
-  base de sessions. Conservé dans `localStorage` dans l'app (survit à un
-  redémarrage), `sessionStorage` sur le web comme aujourd'hui.
-- **Mots de passe de salon** *[choix]* : PBKDF2-SHA256 via WebCrypto (sel 128
-  bits, ≥100 000 itérations), comparaison à temps constant — disponible à la
-  fois dans Workers et dans la WebView (LAN).
-- **Origine / CORS** : autoriser `https://rami.<domaine>`, `https://localhost`
-  (Capacitor Android) et `capacitor://localhost` (iOS) ; refuser le reste à
-  l'ouverture du WebSocket.
-- **Nettoyage** : alarme du DO Room → suppression après 24 h d'inactivité
-  (comme `MULTIPLAYER_RETENTION_MINUTES` aujourd'hui).
-- **Quotas** : quand Cloudflare refuse (quota dépassé), le client affiche
-  « Serveur saturé, réessaie plus tard ». Limites de taille de message (16 Kio)
-  et de fréquence conservées dans le DO.
-- **Déploiement** : `wrangler deploy`, configuration dans `wrangler.toml`, DNS
-  sur le domaine Cloudflare existant. Développement local : `wrangler dev`.
+- **Un seul Worker** `dz-rami` (`worker/`) sur `PUBLIC_HOST` :
+  - sert l'export statique du site (assets du Worker, gratuit) ;
+  - `GET /ws` (WebSocket) → **un seul Durable Object** `RamiServer`
+    (`idFromName("main")`), qui héberge l'`OnlineService` existant et un
+    `OnlineHub` qui traduit les messages WebSocket ; `GET /healthz` → `ok`.
+- **Pourquoi un seul DO** : `OnlineService` (règles des salons, déjà couvert
+  par les tests) fonctionne tel quel. « Une table à la fois », la recherche par
+  nom, la reprise de siège par identité et la cohérence liste/salon restent
+  gratuites, sans synchronisation entre objets. Un DO tient environ 1 000
+  requêtes/s, bien au-delà d'un usage entre amis.
+- **Stockage** : API KV synchrone du DO SQLite, une ligne par entrée (`meta`,
+  `room:<id>`, `session:<sha256>`) ; seules les entrées modifiées sont
+  réécrites (quota gratuit : 100 000 lignes écrites par jour).
+- **Hibernation** : les WebSockets utilisent l'API d'hibernation ; le jeton et
+  le dernier numéro d'instantané envoyé vivent dans l'attachement du socket.
+  Un DO évincé recharge tout depuis le stockage.
+- **Version du protocole** : le premier message `hello` annonce
+  `PROTOCOL_VERSION` ; en cas d'écart, le serveur répond
+  « Mets à jour l'application. » et ferme (code 4001).
+- **Sessions** : jetons opaques aléatoires (256 bits), stockés côté serveur
+  sous leur sha256, conservés côté client dans `localStorage` (web et app : un
+  appareil = un joueur).
+- **Mots de passe de salon** : scrypt (N=16384, r=8, p=1) en pur JavaScript
+  (`@noble/hashes`), même format `sel:clé` qu'avant, comparaison à temps
+  constant. Fonctionne dans Workers et dans une WebView.
+- **Origines** : `https://${PUBLIC_HOST}`, `https://localhost` (Capacitor
+  Android), `capacitor://localhost` (iOS) ; en développement, `DEV_ORIGINS`
+  (`worker/.dev.vars`). Toute autre origine → 403.
+- **Nettoyage** : sans alarme ; les règles actuelles (tables vides, salle
+  d'attente abandonnée après 90 s, rétention de 24 h) s'appliquent à chaque
+  passage des joueurs.
+- **Quotas** : codes de fermeture 1013/4290, ou cinq échecs d'ouverture alors
+  que l'appareil est en ligne → « Serveur saturé, réessaie plus tard. ».
+  Messages limités à 16 Kio, 4 connexions par jeton.
+- **Déploiement** : `npm run build && npm run worker:deploy`
+  (voir `docs/deploiement-cloudflare.md`).
+
+#### Historique (approche écartée)
+
+La première version de ce document prévoyait un DO Lobby singleton plus un DO
+par salon, des jetons signés HMAC-SHA256 et PBKDF2 pour les mots de passe. Elle
+a été écartée à la lecture du serveur : elle imposait de réécrire et de
+resynchroniser une logique déjà testée, sans gain pour l'usage visé.
 
 ### 5.4 Sans internet : téléphone hôte
 
@@ -289,7 +299,7 @@ Reconnexion automatique avec back-off (1 s → 10 s).
 1. **Cœur de salon** : extraire `RoomCore`, porter les tests en ligne (tous verts).
 2. **Protocole + `RoomConnection`** côté client, branché d'abord sur un
    adaptateur de test en mémoire.
-3. **Cloudflare** : Worker, DO Lobby/Room, sessions signées, CORS/origines,
+3. **Cloudflare** : Worker, DO unique `RamiServer`, origines,
    site statique, `wrangler dev` puis déploiement sur le domaine.
 4. **Android en ligne** : APK pointant vers le Worker, essai sur 2 téléphones
    (Wi-Fi et 4G).

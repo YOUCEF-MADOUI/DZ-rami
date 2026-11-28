@@ -1,0 +1,125 @@
+# Mettre DZ-rami en ligne sur Cloudflare (gratuit)
+
+Ce guide met en ligne **le site** et **le multijoueur en ligne** sur ton
+domaine, avec le plan gratuit de Cloudflare. Rien n'est payant : pas de carte
+bancaire à ajouter, pas de R2, pas de KV payant. Le seul coût reste le domaine
+que tu possèdes déjà.
+
+Ce qui est déployé : un **Worker** `dz-rami` (dossier `worker/`) qui sert le
+site statique (`out/`) et un **Durable Object** `RamiServer` qui fait tourner
+les tables en ligne (WebSocket sur `/ws`).
+
+## 0. Ce qu'il te faut
+
+- Le compte Cloudflare où ton domaine est déjà géré (DNS chez Cloudflare).
+- Node.js **22.12 ou plus** (wrangler l'exige), puis, une seule fois :
+
+```bash
+npm install                 # dépendances du jeu
+npm --prefix worker install # dépendances du Worker (wrangler)
+```
+
+## 1. Se connecter à Cloudflare depuis le terminal
+
+```bash
+npm --prefix worker exec wrangler login
+```
+
+Une page s'ouvre dans le navigateur : accepte l'accès pour ton compte.
+`npm --prefix worker exec wrangler whoami` doit ensuite afficher ton compte.
+
+## 2. Choisir l'adresse du jeu
+
+Prends un sous-domaine, par exemple `rami.ton-domaine.com`. Dans
+`worker/wrangler.jsonc` :
+
+```jsonc
+"vars": {
+  "PUBLIC_HOST": "rami.ton-domaine.com",
+  "DEV_ORIGINS": ""
+},
+"routes": [
+  { "pattern": "rami.ton-domaine.com", "custom_domain": true }
+]
+```
+
+- `PUBLIC_HOST` : seule origine web autorisée à ouvrir le WebSocket (en plus de
+  l'app Android, déjà autorisée).
+- `custom_domain: true` : Cloudflare crée lui-même l'enregistrement DNS et le
+  certificat HTTPS. Le sous-domaine **ne doit pas** déjà exister dans tes DNS.
+- Laisse `DEV_ORIGINS` vide en production.
+
+## 3. Construire et déployer
+
+```bash
+npm run build          # export statique du site dans out/
+npm run worker:deploy  # envoie le Worker, le Durable Object et out/
+```
+
+La première fois, Cloudflare peut te demander de choisir un sous-domaine
+`*.workers.dev` : accepte, c'est gratuit.
+
+## 4. Vérifier
+
+```bash
+curl https://rami.ton-domaine.com/healthz   # doit répondre : ok
+```
+
+Ouvre ensuite `https://rami.ton-domaine.com` dans deux navigateurs (ou un
+navigateur et une fenêtre privée) → **Multijoueur** : l'en-tête doit afficher
+« Connecté en temps réel ». Crée une table d'un côté, rejoins-la de l'autre.
+
+## 5. Brancher l'app Android sur ce serveur
+
+```bash
+npm run android:sync -- --api-base https://rami.ton-domaine.com
+```
+
+Voir `docs/android.md` pour compiler et signer l'APK.
+
+## 6. Mettre à jour
+
+Après chaque changement : `npm run build && npm run worker:deploy`. Les tables
+et les parties en cours sont conservées (elles vivent dans le stockage du
+Durable Object, pas dans le code).
+
+Si tu changes le protocole réseau (`PROTOCOL_VERSION` dans
+`src/game/online/wire.ts`), les anciens APK affichent « Mets à jour
+l'application. » : publie le nouvel APK en même temps.
+
+## 7. Surveiller les quotas gratuits
+
+Tableau de bord Cloudflare → **Workers & Pages** → `dz-rami` → **Metrics**.
+Limites du plan gratuit (par jour) :
+
+| Ressource | Limite gratuite |
+|---|---|
+| Requêtes Worker / Durable Object | 100 000 |
+| Durée Durable Object | 13 000 Go-s |
+| Lignes écrites (stockage) | 100 000 |
+| Stockage | 5 Go |
+
+Pour une partie entre amis, on reste très loin de ces limites : les messages
+WebSocket reçus comptent pour 1/20 de requête, et chaque action n'écrit que
+2 à 3 lignes (la table, ta session, un compteur). Si une limite est atteinte, les joueurs voient « Serveur saturé,
+réessaie plus tard. » jusqu'au lendemain (remise à zéro à 00:00 UTC), et rien
+n'est facturé.
+
+## Développement local
+
+```bash
+npm run build       # out/ doit exister
+npm run worker:dev  # site + /ws sur http://localhost:8787
+```
+
+`worker/.dev.vars` autorise `http://localhost:3000`, `http://localhost:8787` et
+`http://127.0.0.1:8787`. Pour jouer à deux sur le même PC, ouvre un onglet sur
+`localhost:8787` et l'autre sur `127.0.0.1:8787` : chaque adresse garde sa
+propre session.
+
+Pour travailler l'interface avec le rechargement à chaud de Next.js :
+`NEXT_PUBLIC_API_BASE=http://localhost:8787 npm run dev` (dans un second
+terminal), puis ouvre `http://localhost:3000`.
+
+Tests du Worker (dans le vrai runtime Cloudflare, en local) :
+`npm run build && npm run worker:test`.
