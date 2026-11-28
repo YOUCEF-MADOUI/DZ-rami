@@ -2,12 +2,12 @@ import { OnlineError } from "./errors";
 export { OnlineError } from "./errors";
 // Node-only authoritative room service. Never import this module from a client component.
 import {
-  randomBytes,
-  randomInt,
-  createHash,
-  scryptSync,
-  timingSafeEqual,
-} from "node:crypto";
+  hashPassword,
+  randomHex,
+  randomUnit,
+  sha256Hex,
+  verifyPassword,
+} from "./platform";
 import {
   mkdirSync,
   readFileSync,
@@ -114,16 +114,7 @@ function password(value: unknown): string {
     fail("Le mot de passe doit contenir 8 à 128 caractères.");
   return value as string;
 }
-function hashPassword(value: string): string {
-  const salt = randomBytes(16).toString("hex");
-  return `${salt}:${scryptSync(value, salt, 32).toString("hex")}`;
-}
-function verifyPassword(value: string, hash: string): boolean {
-  const [salt, key] = hash.split(":");
-  return timingSafeEqual(Buffer.from(key, "hex"), scryptSync(value, salt, 32));
-}
-const sessionKey = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
+const sessionKey = (token: string) => sha256Hex(token);
 const clone = <T>(value: T): T => structuredClone(value);
 /**
  * Server-side rule validation. The browser form is never trusted: every numeric
@@ -321,7 +312,7 @@ export class OnlineService {
     const next = clone(this.data);
     this.prune(next);
     if (Object.keys(next.sessions).length >= 5000) fail("Serveur occupé.", 503);
-    token = randomBytes(32).toString("hex");
+    token = randomHex(32);
     next.sessions[sessionKey(token)] = {
       name: "",
       expires: this.now() + 30 * 86400000,
@@ -508,7 +499,7 @@ export class OnlineService {
     raw: unknown,
   ): { snapshot: OnlineSnapshot; message: string } {
     return withDeckRandom(
-      () => randomInt(0x100000000) / 0x100000000,
+      randomUnit,
       () => this.applyCommand(token, raw),
     );
   }
@@ -568,7 +559,7 @@ export class OnlineService {
           input.allowReplacement === undefined
             ? false
             : input.allowReplacement === true;
-        const id = randomBytes(6).toString("hex");
+        const id = randomHex(6);
         room = {
           id,
           name,
