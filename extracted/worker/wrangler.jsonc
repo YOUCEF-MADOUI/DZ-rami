@@ -15,9 +15,11 @@
     "bindings": [{ "name": "RAMI", "class_name": "RamiServer" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RamiServer"] }],
+  // Cloudflare creates the DNS record and the HTTPS certificate itself.
+  "routes": [{ "pattern": "rami.livereon.com", "custom_domain": true }],
   "vars": {
     // Public domain of the game, e.g. "rami.example.com" (set before deploying).
-    "PUBLIC_HOST": "",
+    "PUBLIC_HOST": "rami.livereon.com",
     // Extra allowed origins, comma separated. Leave empty in production;
     // `.dev.vars` sets http://localhost:3000 for `wrangler dev`.
     "DEV_ORIGINS": ""
