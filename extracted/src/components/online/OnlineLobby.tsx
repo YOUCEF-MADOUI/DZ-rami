@@ -144,10 +144,8 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
       setJoinPassword("");
       return true;
     } catch (e) {
-      // Stale revision (another player acted first). Refresh through an
-      // authenticated POST — a GET carries no body, so it cannot present the
-      // session token when the preview proxy strips cookies and headers — then
-      // replay the SAME requestId, which the server dedupes. Bounded retries.
+      // Stale revision (another player acted first). Refresh the snapshot,
+      // then replay the SAME requestId, which the server dedupes. Bounded retries.
       const stale =
         e instanceof OnlineRequestError && e.status === 409 && retries < 2;
       if (stale) {
@@ -586,9 +584,9 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
               )}
             </div>
             <p className="text-sm text-slate-400">
-              Reconnexion au même siège avec ce navigateur. Conservation :{" "}
+              Reconnexion au même siège avec cet appareil. Conservation :{" "}
               {snapshot.retentionMinutes} minutes après la dernière activité. Ne
-              supprimez pas vos cookies.
+              supprimez pas les données du site ou de l’application.
             </p>
           </div>
         ) : (

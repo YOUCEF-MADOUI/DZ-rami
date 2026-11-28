@@ -46,14 +46,8 @@ jobs:
       - name: Tests unitaires (moteur de jeu)
         run: npm test
 
-      - name: Build de production (Next.js)
-        env:
-          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-        run: npm run build
-
       - name: Export statique (site + app)
-        if: matrix.node-version == '22.x'
-        run: npm run build:mobile
+        run: npm run build
 
       # wrangler/miniflare exigent Node >= 22.12.
       - name: Worker Cloudflare (tests dans workerd)

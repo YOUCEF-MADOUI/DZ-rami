@@ -2,33 +2,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NextRequest } from "next/server";
-import { POST, GET } from "../../app/api/multiplayer/route";
+import { post as hubPost } from "./online-test-transport";
 import { DEFAULT_CONFIG } from "../core/types";
 const folder = mkdtempSync(join(tmpdir(), "dz-online-rules-"));
-process.env.MULTIPLAYER_STORE_PATH = join(folder, "state.json");
-delete process.env.MULTIPLAYER_PUBLIC_ORIGIN;
-const HOST = "game.example";
-const url = `https://${HOST}/api/multiplayer`;
-const post = (
-  body: Record<string, unknown>,
-  headers: Record<string, string> = {},
-) =>
-  POST(
-    new NextRequest(url, {
-      method: "POST",
-      headers: {
-        host: HOST,
-        origin: `https://${HOST}`,
-        "content-type": "application/json",
-        ...headers,
-      },
-      body: JSON.stringify(body),
-    }),
-  );
-const get = (headers: Record<string, string> = {}) =>
-  GET(new NextRequest(url, { headers: { host: HOST, ...headers } }));
-const json = async (r: Response) => (await r.json()) as Record<string, never>;
+const post = (body: Record<string, unknown>) => hubPost(body);
+const json = async (r: { json(): Promise<unknown> }) => (await r.json()) as Record<string, never>;
 const tokenOf = async () => {
   const created = await post({ command: "session", tokenTransport: true });
   return (await json(created)).token as unknown as string;
@@ -198,7 +176,6 @@ async function main() {
           chopObligatoire: true,
         },
       },
-      {},
     );
     assert.equal(joined.status, 200);
     const guestView = await roomOf(guest);
@@ -219,7 +196,6 @@ async function main() {
         revision: (guestRoom.room as unknown as { revision: number }).revision,
         config: { ...hostRules, maxCycles: 9 },
       },
-      {},
     );
     // Unknown command → the room is untouched, no rule edit is possible.
     assert.equal(attempt.status, 400);
@@ -350,7 +326,6 @@ async function main() {
         tableId: "règles privées",
         password: "mauvais-mot-de-passe",
       },
-      {},
     );
     assert.equal(wrong.status, 403);
     const right = await post(
@@ -362,7 +337,6 @@ async function main() {
         tableId: "règles privées",
         password: "secret-rules-1",
       },
-      {},
     );
     assert.equal(right.status, 200);
     const view = await roomOf(guest);
@@ -433,7 +407,6 @@ async function main() {
         name: "Invité",
         tableId: "À supprimer",
       },
-      {},
     );
     // A guest cannot delete the table.
     assert.equal(
@@ -505,7 +478,6 @@ async function main() {
         name: "Hôte",
         tableId: "Codes",
       },
-      {},
     );
     assert.equal(seated.status, 409);
     assert.equal((await json(seated)).code, "already_seated");
@@ -520,7 +492,6 @@ async function main() {
         private: false,
         config: { ...DEFAULT_CONFIG, playerCount: 2 },
       },
-      {},
     );
     const second = await tokenOf();
     await post(
@@ -531,7 +502,6 @@ async function main() {
         name: "Invité",
         tableId: "Démarrée",
       },
-      {},
     );
     const startedRevision = async (token: string) =>
       (
@@ -546,7 +516,6 @@ async function main() {
         revision: await startedRevision(started),
         ready: true,
       },
-      {},
     );
     await post(
       {
@@ -556,7 +525,6 @@ async function main() {
         revision: await startedRevision(second),
         ready: true,
       },
-      {},
     );
     await post(
       {
@@ -565,7 +533,6 @@ async function main() {
         sessionToken: started,
         revision: await startedRevision(started),
       },
-      {},
     );
     assert.equal(
       (

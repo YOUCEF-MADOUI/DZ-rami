@@ -1,10 +1,8 @@
-// Node-only: file persistence for local runs and tests. Never import from the
-// Worker or from a client component.
+// Test helper: file persistence (Node only) so scenarios can edit the stored JSON.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { OnlineService } from "./server";
-import type { OnlinePersistence, Store, StoreChanges } from "./store";
-import { storeFromEntries } from "./store";
+import { dirname } from "node:path";
+import type { OnlinePersistence, Store, StoreChanges } from "../online/store";
+import { storeFromEntries } from "../online/store";
 
 /** Keeps the historical format: one complete JSON file, written atomically. */
 export class FilePersistence implements OnlinePersistence {
@@ -29,14 +27,4 @@ export class FilePersistence implements OnlinePersistence {
     writeFileSync(temp, JSON.stringify(store), { mode: 0o600 });
     renameSync(temp, this.file);
   }
-}
-
-const globals = globalThis as typeof globalThis & { dzOnline?: OnlineService };
-/** Process-wide service of the legacy Next.js API (removed in phase 1, Task 6). */
-export function nodeOnlineService(): OnlineService {
-  return (globals.dzOnline ??= new OnlineService(
-    new FilePersistence(resolve(process.env.MULTIPLAYER_STORE_PATH ?? ".multiplayer/state.json")),
-    () => Date.now(),
-    { retentionMinutes: Number(process.env.MULTIPLAYER_RETENTION_MINUTES) || undefined },
-  ));
 }

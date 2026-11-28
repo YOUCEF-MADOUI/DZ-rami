@@ -49,7 +49,8 @@ test('A carré returned to the base is public and visible immediately',()=>{
  let state=startNewRound(createInitialGameState({...DEFAULT_CONFIG,playerCount:4},['S','E','N','W']));
  state={...state,currentPlayerIndex:0,deck:deck.filter(c=>!used.has(c.id)),
    tableCombinations:[{id:'base-projection',type:'carre',ownerId:'player-0',cards:square}],
-   players:state.players.map((p,i)=>i===0?{...p,status:'opened' as const}:p),
+   // The deal came from a full deck: the carré cards must leave every hand.
+   players:state.players.map((p,i)=>({...p,hand:p.hand.filter(c=>!used.has(c.id)),...(i===0?{status:'opened' as const}:{})})),
    turnState:{...state.turnState!,playerId:'player-0',phase:'playing',hasDrawn:true}};
  assert.equal(projectPlayerView(state,'player-1').baseCards.length,0,'nothing in the base before the return');
  const returned=returnCarreToBase(state,'base-projection');

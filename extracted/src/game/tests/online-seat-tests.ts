@@ -3,28 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { NextRequest } from "next/server";
-import { POST } from "../../app/api/multiplayer/route";
+import { post as hubPost } from "./online-test-transport";
 import { DEFAULT_CONFIG } from "../core/types";
 const folder = mkdtempSync(join(tmpdir(), "dz-online-seat-"));
-process.env.MULTIPLAYER_STORE_PATH = join(folder, "state.json");
-delete process.env.MULTIPLAYER_PUBLIC_ORIGIN;
-const HOST = "game.example";
-const url = `https://${HOST}/api/multiplayer`;
 const identity = () => randomBytes(32).toString("hex");
-const post = (body: Record<string, unknown>) =>
-  POST(
-    new NextRequest(url, {
-      method: "POST",
-      headers: {
-        host: HOST,
-        origin: `https://${HOST}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-    }),
-  );
-const json = async (r: Response) => (await r.json()) as Record<string, never>;
+const post = (body: Record<string, unknown>) => hubPost(body);
+const json = async (r: { json(): Promise<unknown> }) => (await r.json()) as Record<string, never>;
 type View = {
   room: {
     id: string;

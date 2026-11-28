@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { OnlineService, OnlineError } from "../online/server";
-import { FilePersistence } from "../online/file-store";
+import { FilePersistence } from "./file-persistence";
 import {
   DEFAULT_CONFIG,
   type GameState,

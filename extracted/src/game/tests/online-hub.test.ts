@@ -21,7 +21,7 @@ class FakeSocket implements HubSocket {
     return [...this.sent].reverse().find((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined;
   }
   snaps() {
-    return this.sent.filter((m) => m.t === "snap" || m.t === "res" || m.t === "welcome");
+    return this.sent.filter((m) => "snapshot" in m);
   }
 }
 
@@ -157,5 +157,46 @@ describe("OnlineHub", () => {
     const a = connect();
     hub.message(a, "{nope");
     expect(a.last("fatal")?.code).toBe("bad_message");
+  });
+
+  it("client-supplied player ids are ignored by the server", () => {
+    const a = connect(),
+      b = connect();
+    req(a, { command: "create", name: "Host", tableName: "Identity", private: false, config: { playerCount: 2 } });
+    req(b, { command: "join", name: "Guest", tableId: room(a).id });
+    const forged = req(b, {
+      command: "start",
+      revision: room(b).revision,
+      playerId: "player-0",
+      viewerId: "player-0",
+      memberSlot: 0,
+    });
+    expect(forged.ok === false && forged.status).toBe(403);
+    type V = { snapshot: { room: { game: unknown; viewerId: string; hostPlayerId: string; count: number } } };
+    const view = (b.snaps().at(-1) as V).snapshot.room;
+    expect(view.game).toBeNull();
+    expect(view.viewerId).toBe("player-1");
+    expect(view.hostPlayerId).toBe("player-0");
+    expect(view.count).toBe(2);
+  });
+
+  it("an out-of-turn action claiming another player id is refused", () => {
+    const { a, b } = startedTable();
+    type G = { snapshot: { room: { revision: number; game: { currentPlayerId: string; viewerId: string; localHand: { id: string }[] } } } };
+    const game = (s: FakeSocket) => (s.snaps().at(-1) as G).snapshot.room.game;
+    const current = game(a).currentPlayerId;
+    const attacker = game(a).viewerId === current ? b : a;
+    const before = room(a).revision;
+    const stolen = req(attacker, {
+      command: "action",
+      revision: room(attacker).revision,
+      playerId: current,
+      viewerId: current,
+      action: { type: "discard", cardId: game(attacker).localHand[0].id },
+    });
+    expect(stolen.ok).toBe(false);
+    expect(stolen.ok === false && stolen.status).toBe(403);
+    expect(stolen.ok === false && stolen.error).toContain("tour");
+    expect(room(a).revision).toBe(before);
   });
 });
