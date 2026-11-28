@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OnlineError } from "./errors";
+import { TOKEN_PATTERN } from "./protocol";
 export const COOKIE = "dz-rami-online";
 /**
  * CSRF guard.
@@ -73,7 +74,7 @@ export function sessionCookieOptions(request: NextRequest) {
  * The body channel exists because a preview proxy may drop Set-Cookie *and* all
  * custom request headers; the request body is then the only forwarded channel.
  */
-export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,200}$/;
+export { TOKEN_PATTERN };
 export function optionalToken(
   request: NextRequest,
   body?: Record<string, unknown>,

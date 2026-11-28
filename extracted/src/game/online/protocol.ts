@@ -88,3 +88,6 @@ export interface OnlineSnapshot {
   tables: RoomSummary[];
   retentionMinutes: number;
 }
+
+/** Opaque session token / device identity format. */
+export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,200}$/;

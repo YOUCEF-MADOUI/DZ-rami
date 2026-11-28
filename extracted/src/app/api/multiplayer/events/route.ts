@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { onlineService } from "@/game/online/server";
+import { nodeOnlineService as onlineService } from "@/game/online/file-store";
 import { errorResponse, tokenFrom } from "@/game/online/http";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

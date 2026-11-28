@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { OnlineService, OnlineError } from "../online/server";
+import { FilePersistence } from "../online/file-store";
 import {
   DEFAULT_CONFIG,
   type GameState,
@@ -21,7 +22,7 @@ const test = (name: string, fn: () => void) => {
 let time = 1700000000000;
 const folder = mkdtempSync(join(tmpdir(), "dz-online-")),
   file = join(folder, "state.json");
-let service = new OnlineService(file, () => time);
+let service = new OnlineService(new FilePersistence(file), () => time);
 const tokens = Array.from({ length: 6 }, () => service.session().token);
 const snap = (i: number) => service.snapshot(tokens[i]);
 const cmd = (i: number, command: string, extra: Record<string, unknown> = {}) =>
@@ -45,7 +46,7 @@ function fixture(update: (state: GameState) => GameState) {
   data.rooms[roomId].state = update(data.rooms[roomId].state);
   assertDeckIntegrity(data.rooms[roomId].state);
   writeFileSync(file, JSON.stringify(data));
-  service = new OnlineService(file, () => time);
+  service = new OnlineService(new FilePersistence(file), () => time);
   tokens.forEach((t) => service.touch(t));
 }
 const deck = createDeck();
@@ -233,7 +234,7 @@ try {
   });
   test("JSON persistence/reconnection restores the same seat, cards and active turn", () => {
     const before = snap(0).room!;
-    service = new OnlineService(file, () => time);
+    service = new OnlineService(new FilePersistence(file), () => time);
     tokens.forEach((t) => service.touch(t));
     const after = snap(0).room!;
     assert.deepEqual(after, before);
@@ -387,7 +388,7 @@ try {
     assert.equal(snap(1).room!.game!.tableCombinations.length, 0);
     for (const c of combos.flatMap((c) => c.cards))
       assert(!JSON.stringify(snap(1)).includes(`"${c.id}"`));
-    service = new OnlineService(file, () => time);
+    service = new OnlineService(new FilePersistence(file), () => time);
     tokens.forEach((t) => service.touch(t));
     action(0, { type: "takeBack" });
     assert.equal(snap(0).room!.game!.localHand.length, 13);
@@ -480,7 +481,7 @@ try {
   });
   test("Expired tables are not revived by heartbeat; expired sessions are rejected", () => {
     time += service.retentionMinutes * 60000 + 1;
-    service = new OnlineService(file, () => time);
+    service = new OnlineService(new FilePersistence(file), () => time);
     service.touch(tokens[0]);
     assert.equal(snap(0).room, null);
     time += 31 * 86400000;

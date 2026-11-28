@@ -9,14 +9,6 @@ import {
   verifyPassword,
 } from "./platform";
 import {
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  renameSync,
-  existsSync,
-} from "node:fs";
-import { dirname, resolve } from "node:path";
-import {
   DEFAULT_CONFIG,
   INITIAL_THRESHOLDS,
   getSeatOrder,
@@ -27,63 +19,25 @@ import {
   type JokerPlacement,
 } from "../core/types";
 import { withDeckRandom } from "../core/deck";
-import { TOKEN_PATTERN } from "./http";
+import { TOKEN_PATTERN } from "./protocol";
+import {
+  diffStore,
+  type Member,
+  type OnlinePersistence,
+  type Room,
+  type Spectator,
+  type Store,
+} from "./store";
 import * as engine from "../core/engine";
 import { normalizeVariantConfig } from "../core/team-rules";
 import { projectPlayerView, projectSpectatorView } from "../core/public-view";
 import { drawVisualEvent } from "../../components/presentation/table-motion";
 import { assertDeckIntegrity } from "../core/deck-integrity";
 import type { OnlineSnapshot, RoomSummary, RoomView } from "./protocol";
-interface Session {
-  name: string;
-  expires: number;
-  roomId?: string;
-  requests: string[];
-  /** Stable bearer identity of the browser/device, independent of the session. */
-  identity?: string;
-}
-interface Member {
-  session: string;
-  slot: number;
-  name: string;
-  ready: boolean;
-  /** Identity that owns this seat, so the same player can always come back. */
-  identity?: string;
-  /** True after an explicit leave during a started game (seat can be replaced). */
-  left?: boolean;
-  leftAt?: number;
-}
-interface Spectator {
-  session: string;
-  name: string;
-  identity?: string;
-}
-interface Room {
-  id: string;
-  name: string;
-  private: boolean;
-  passwordHash?: string;
-  config: GameConfig;
-  host: string;
-  members: Member[];
-  /** Watchers: they receive public information only, never a hand. */
-  spectators: Spectator[];
-  /** Table option: a spectator may take the seat of a player who left. */
-  allowReplacement: boolean;
-  state: GameState | null;
-  revision: number;
-  updated: number;
-}
 /** A member counts as present if the server saw it this recently. */
 const PRESENCE_MS = 15000;
 /** A never-started table with nobody connected is abandoned after this delay. */
 const ABANDONED_LOBBY_MS = 90000;
-interface Store {
-  sequence?: number;
-  version: 1;
-  sessions: Record<string, Session>;
-  rooms: Record<string, Room>;
-}
 const fail = (message: string, status = 400, code = ""): never => {
   throw new OnlineError(message, status, code);
 };
@@ -207,20 +161,16 @@ export class OnlineService {
   private limits = new Map<string, { at: number; count: number }>();
   readonly retentionMinutes: number;
   constructor(
-    private file: string | null = resolve(
-      process.env.MULTIPLAYER_STORE_PATH ?? ".multiplayer/state.json",
-    ),
+    private persistence: OnlinePersistence,
     private now = () => Date.now(),
+    options: { retentionMinutes?: number } = {},
   ) {
     this.retentionMinutes = Math.max(
       5,
-      Math.min(
-        10080,
-        Number(process.env.MULTIPLAYER_RETENTION_MINUTES) || 1440,
-      ),
+      Math.min(10080, options.retentionMinutes || 1440),
     );
-    if (file && existsSync(file)) {
-      const loaded = JSON.parse(readFileSync(file, "utf8")) as Store;
+    const loaded = persistence.load();
+    if (loaded) {
       if (loaded.version !== 1)
         throw new Error("Unsupported multiplayer store");
       for (const room of Object.values(loaded.rooms)) {
@@ -234,12 +184,9 @@ export class OnlineService {
   }
   private save(next: Store) {
     next.sequence = (this.data.sequence ?? 0) + 1;
-    if (this.file) {
-      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-      const temp = `${this.file}.tmp`;
-      writeFileSync(temp, JSON.stringify(next), { mode: 0o600 });
-      renameSync(temp, this.file);
-    }
+    const changes = diffStore(this.data, next);
+    if (Object.keys(changes.put).length || changes.remove.length)
+      this.persistence.write(changes);
     this.data = next;
   }
   private seenAt(session: string) {
@@ -969,17 +916,4 @@ export class OnlineService {
     else this.seen.set(key, this.now());
     return { snapshot: this.snapshot(token), message };
   }
-}
-const globals = globalThis as typeof globalThis & { dzOnline?: OnlineService };
-export function onlineService() {
-  if (
-    process.env.NODE_ENV === "production" &&
-    (!process.env.MULTIPLAYER_PUBLIC_ORIGIN?.startsWith("https://") ||
-      !process.env.MULTIPLAYER_STORE_PATH?.startsWith("/"))
-  )
-    throw new OnlineError(
-      "Multijoueur non configuré : origine HTTPS et stockage persistant requis sur le serveur.",
-      503,
-    );
-  return (globals.dzOnline ??= new OnlineService());
 }

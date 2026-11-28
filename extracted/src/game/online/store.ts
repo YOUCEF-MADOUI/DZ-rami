@@ -1,0 +1,115 @@
+/**
+ * Shape of the online server's state and how it is persisted. Platform-neutral:
+ * the Durable Object, the Node file store and the tests all plug in here.
+ */
+import type { GameConfig, GameState } from "../core/types";
+
+export interface Session {
+  name: string;
+  expires: number;
+  roomId?: string;
+  requests: string[];
+  /** Stable bearer identity of the browser/device, independent of the session. */
+  identity?: string;
+}
+export interface Member {
+  session: string;
+  slot: number;
+  name: string;
+  ready: boolean;
+  /** Identity that owns this seat, so the same player can always come back. */
+  identity?: string;
+  /** True after an explicit leave during a started game (seat can be replaced). */
+  left?: boolean;
+  leftAt?: number;
+}
+export interface Spectator {
+  session: string;
+  name: string;
+  identity?: string;
+}
+export interface Room {
+  id: string;
+  name: string;
+  private: boolean;
+  passwordHash?: string;
+  config: GameConfig;
+  host: string;
+  members: Member[];
+  /** Watchers: they receive public information only, never a hand. */
+  spectators: Spectator[];
+  /** Table option: a spectator may take the seat of a player who left. */
+  allowReplacement: boolean;
+  state: GameState | null;
+  revision: number;
+  updated: number;
+}
+export interface Store {
+  sequence?: number;
+  version: 1;
+  sessions: Record<string, Session>;
+  rooms: Record<string, Room>;
+}
+
+/**
+ * Entry-level changes. Keys: `meta`, `room:<id>`, `session:<sha256>`; values
+ * are JSON. Only modified entries are listed, so a write touches a few rows.
+ */
+export interface StoreChanges {
+  sequence: number;
+  put: Record<string, string>;
+  remove: string[];
+}
+
+export interface OnlinePersistence {
+  load(): Store | null;
+  write(changes: StoreChanges): void;
+}
+
+function entries(store: Store): Map<string, string> {
+  const out = new Map<string, string>();
+  out.set("meta", JSON.stringify({ version: store.version, sequence: store.sequence ?? 0 }));
+  for (const [key, session] of Object.entries(store.sessions))
+    out.set(`session:${key}`, JSON.stringify(session));
+  for (const [id, room] of Object.entries(store.rooms))
+    out.set(`room:${id}`, JSON.stringify(room));
+  return out;
+}
+
+export function diffStore(prev: Store, next: Store): StoreChanges {
+  const before = entries(prev),
+    after = entries(next);
+  const put: Record<string, string> = {};
+  for (const [key, value] of after) if (before.get(key) !== value) put[key] = value;
+  const remove = [...before.keys()].filter((key) => !after.has(key));
+  return { sequence: next.sequence ?? 0, put, remove };
+}
+
+export function storeFromEntries(source: Iterable<[string, string]>): Store | null {
+  let meta: { version: 1; sequence?: number } | null = null;
+  const sessions: Store["sessions"] = {},
+    rooms: Store["rooms"] = {};
+  for (const [key, value] of source) {
+    if (key === "meta") meta = JSON.parse(value);
+    else if (key.startsWith("session:")) sessions[key.slice(8)] = JSON.parse(value);
+    else if (key.startsWith("room:")) rooms[key.slice(5)] = JSON.parse(value);
+  }
+  if (!meta) return null;
+  return { version: meta.version, sequence: meta.sequence, sessions, rooms };
+}
+
+/** In-memory persistence: tests, and the future LAN host. */
+export class MemoryPersistence implements OnlinePersistence {
+  writes = 0;
+  lastChanges: StoreChanges | null = null;
+  constructor(readonly entries: Map<string, string> = new Map()) {}
+  load(): Store | null {
+    return storeFromEntries(this.entries);
+  }
+  write(changes: StoreChanges): void {
+    for (const [key, value] of Object.entries(changes.put)) this.entries.set(key, value);
+    for (const key of changes.remove) this.entries.delete(key);
+    this.writes++;
+    this.lastChanges = changes;
+  }
+}

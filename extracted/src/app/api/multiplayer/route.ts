@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { onlineService, OnlineError } from "@/game/online/server";
+import { nodeOnlineService as onlineService } from "@/game/online/file-store";
+import { OnlineError } from "@/game/online/server";
 import {
   COOKIE,
   errorResponse,
