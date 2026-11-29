@@ -8,8 +8,8 @@
     "directory": "../out",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // /ws and /healthz must reach the Worker code, not the static assets.
-    "run_worker_first": ["/ws", "/healthz"]
+    // /ws, /healthz and /api/stats must reach the Worker code, not the static assets.
+    "run_worker_first": ["/ws", "/healthz", "/api/stats"]
   },
   "durable_objects": {
     "bindings": [{ "name": "RAMI", "class_name": "RamiServer" }]

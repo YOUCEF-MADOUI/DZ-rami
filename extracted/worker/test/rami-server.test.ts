@@ -90,6 +90,19 @@ describe("worker", () => {
     expect(await health.text()).toBe("ok");
   });
 
+  it("stores an ads report and serves it on /api/stats", async () => {
+    const a = await Client.open();
+    const res = await a.req({ command: "ads", platform: "android", banner: 4, interstitial: 2, adblock: true });
+    expect(res).toMatchObject({ ok: true });
+    const stats = await SELF.fetch("https://rami.example.com/api/stats");
+    expect(stats.status).toBe(200);
+    expect(stats.headers.get("Cache-Control")).toBe("no-store");
+    const body = (await stats.json()) as { days: { date: string; android?: Record<string, number> }[] };
+    const today = new Date().toISOString().slice(0, 10);
+    const day = body.days.find((d) => d.date === today);
+    expect(day?.android).toEqual({ banner: 4, interstitial: 2, devices: 1, adblock: 1 });
+  });
+
   it("refuses a foreign origin", async () => {
     const res = await SELF.fetch("https://rami.example.com/ws", {
       headers: { Upgrade: "websocket", Origin: "https://evil.example" },

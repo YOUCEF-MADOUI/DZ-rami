@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
+import { addToDay, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
 import type { Env } from "./index";
 
 interface Attachment {
@@ -24,8 +25,28 @@ export class RamiServer extends DurableObject<Env> {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
       this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now());
-      this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)));
+      this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger);
     });
+  }
+
+  /** Ad counter: one storage row per UTC day (`ads:YYYY-MM-DD`), one write per report. */
+  private ledger: AdLedger = {
+    add: (platform, counts, adblock) => {
+      const key = `ads:${utcDay(Date.now())}`;
+      const day = (this.ctx.storage.kv.get(key) as AdDay | undefined) ?? {};
+      this.ctx.storage.kv.put(key, addToDay(day, { platform, counts, ...(adblock === undefined ? {} : { adblock }) }));
+    },
+  };
+
+  /** Last 90 days of the ad counter, newest first. */
+  private stats(): Response {
+    const days: ({ date: string } & AdDay)[] = [];
+    for (let i = 0; i < 90; i++) {
+      const date = utcDay(Date.now() - i * 86_400_000);
+      const day = this.ctx.storage.kv.get(`ads:${date}`) as AdDay | undefined;
+      if (day) days.push({ date, ...day });
+    }
+    return Response.json({ days }, { headers: { "Cache-Control": "no-store" } });
   }
 
   private wrap(ws: WebSocket): HubSocket {
@@ -63,6 +84,7 @@ export class RamiServer extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === "/api/stats") return this.stats();
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     // Address of the client, for the per-address new-session limit.

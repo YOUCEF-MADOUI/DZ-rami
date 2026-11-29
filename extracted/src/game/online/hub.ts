@@ -4,6 +4,7 @@
  * (and later the LAN host) only provide the sockets.
  */
 import { OnlineError } from "./errors";
+import { parseAdReport, type AdLedger } from "./ad-ledger";
 import { TOKEN_PATTERN } from "./protocol";
 import type { OnlineService } from "./server";
 import {
@@ -39,6 +40,8 @@ export class OnlineHub {
   constructor(
     private service: OnlineService,
     private sockets: () => Iterable<HubSocket>,
+    /** Where ad reports go (the Durable Object storage); none in pure rule tests. */
+    private ledger?: AdLedger,
   ) {}
 
   private send(socket: HubSocket, message: ServerMessage) {
@@ -112,6 +115,13 @@ export class OnlineHub {
       if (body.command === "heartbeat") {
         this.service.rate(`heartbeat:${token}`, 60);
         this.service.touch(token);
+        reply = { snapshot: this.service.snapshot(token), message: "" };
+      } else if (body.command === "ads") {
+        // Ad counter: outside the game rules, never changes the serial.
+        this.service.rate(`ads:${token}`, 1);
+        const report = parseAdReport(body);
+        if (!report) throw new OnlineError("Rapport invalide.", 400);
+        this.ledger?.add(report.platform, report.counts, report.adblock);
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else {
         reply = this.service.command(token, {

@@ -1,6 +1,6 @@
 /**
  * Entry Worker: `/ws` upgrades to the single RamiServer Durable Object,
- * `/healthz` answers "ok", everything else is the static site (assets).
+ * `/healthz` answers "ok", `/api/stats` returns the ad counter, everything else is the static site (assets).
  */
 export { RamiServer } from "./rami-server";
 
@@ -31,6 +31,7 @@ export default {
       if (!allowedOrigins(env).has(origin)) return new Response("Origine refusée.", { status: 403 });
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
+    if (url.pathname === "/api/stats") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

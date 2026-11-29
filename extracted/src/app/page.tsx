@@ -12,6 +12,7 @@ import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
 import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
+import { getAppTally, useAdTallyFlushing } from '@/game/ads/app-tally';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
 type MenuMode = 'menu' | 'solo' | 'multi';
@@ -25,7 +26,8 @@ type PendingStart =
 
 /** Every game mode needs the server (ads, counter): the provider guards the launches. */
 export default function Page() {
-  return <MonetizationProvider><App /></MonetizationProvider>;
+  useAdTallyFlushing();
+  return <MonetizationProvider tally={getAppTally()}><App /></MonetizationProvider>;
 }
 
 function App() {

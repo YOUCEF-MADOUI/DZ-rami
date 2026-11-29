@@ -197,6 +197,35 @@ describe("OnlineHub", () => {
     expect(res.ok === false && res.status).toBe(403);
   });
 
+  it("ads report is recorded without changing the serial nor broadcasting", () => {
+    const reports: unknown[] = [];
+    hub = new OnlineHub(service, () => sockets, { add: (...args) => reports.push(args) });
+    const a = connect(),
+      b = connect();
+    const before = service.serial;
+    const bSent = b.sent.length;
+    const res = req(a, { command: "ads", platform: "android", banner: 3, interstitial: 1, adblock: false });
+    expect(res.ok).toBe(true);
+    expect(service.serial).toBe(before);
+    expect(b.sent.length).toBe(bSent);
+    expect(reports).toEqual([["android", { banner: 3, interstitial: 1 }, false]]);
+  });
+
+  it("rejects an invalid ads report", () => {
+    hub = new OnlineHub(service, () => sockets, { add: () => {} });
+    const a = connect();
+    expect(req(a, { command: "ads", platform: "android", banner: 501, interstitial: 0 })).toMatchObject({ ok: false, status: 400 });
+    time += 61_000;
+    expect(req(a, { command: "ads", platform: "ios", banner: 1, interstitial: 0 })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("rate limits ads reports to one per minute", () => {
+    hub = new OnlineHub(service, () => sockets, { add: () => {} });
+    const a = connect();
+    expect(req(a, { command: "ads", platform: "web", banner: 1, interstitial: 0 }).ok).toBe(true);
+    expect(req(a, { command: "ads", platform: "web", banner: 1, interstitial: 0 })).toMatchObject({ ok: false, status: 429 });
+  });
+
   it("heartbeat answers with a fresh snapshot", () => {
     const a = connect();
     const res = req(a, { command: "heartbeat" });
