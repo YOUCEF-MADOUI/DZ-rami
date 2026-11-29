@@ -24,12 +24,22 @@ export function getAppChannel(): OnlineChannel {
   return current;
 }
 
+const changeListeners = new Set<(channel: OnlineChannel) => void>();
+
+/** Called with the new channel each time `resetAppChannel` replaces it. */
+export function onAppChannelChange(cb: (channel: OnlineChannel) => void): () => void {
+  changeListeners.add(cb);
+  return () => changeListeners.delete(cb);
+}
+
 /** Closes the current channel and starts a brand-new one ("Réessayer", "Reconnecter"). */
 export function resetAppChannel(): OnlineChannel {
   const old = current;
   current = null;
   old?.close();
-  return getAppChannel();
+  const fresh = getAppChannel();
+  for (const cb of changeListeners) cb(fresh);
+  return fresh;
 }
 
 /** Tests only: replace how the channel is built (null restores the real one). */

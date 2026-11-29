@@ -71,10 +71,14 @@ function ActiveProvider({ children, useGate, delayMs, tally }: { children: React
 
   // Online and no ad to show: run the waiting action straight away.
   useEffect(() => {
-    if (pending && !pending.ad && gate.online) {
+    if (!pending || pending.ad || !gate.online) return;
+    let live = true;
+    queueMicrotask(() => {
+      if (!live) return;
       setPending(null);
       pending.then();
-    }
+    });
+    return () => { live = false; };
   }, [pending, gate.online]);
 
   // One interstitial counted per ad actually displayed.

@@ -1,20 +1,29 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { ChannelStatus } from "../online/channel";
-import { getAppChannel, resetAppChannel } from "../online/app-channel";
+import { getAppChannel, onAppChannelChange, resetAppChannel } from "../online/app-channel";
+
+/** Follows the status of whichever app channel is current, across resets. */
+function subscribe(notify: () => void): () => void {
+  let offStatus = getAppChannel().onStatus(notify);
+  const offChange = onAppChannelChange((channel) => {
+    offStatus();
+    offStatus = channel.onStatus(notify);
+    notify();
+  });
+  return () => {
+    offStatus();
+    offChange();
+  };
+}
+const status = (): ChannelStatus => getAppChannel().currentStatus();
+const serverStatus = (): ChannelStatus => "connecting";
 
 /** Is the game server reachable right now? Every game mode requires it. */
 export function useOnlineGate(): { online: boolean; status: ChannelStatus; retry: () => void } {
-  const [status, setStatus] = useState<ChannelStatus>(() => getAppChannel().currentStatus());
-  const [generation, setGeneration] = useState(0);
-  useEffect(() => {
-    const channel = getAppChannel();
-    setStatus(channel.currentStatus());
-    return channel.onStatus(setStatus);
-  }, [generation]);
+  const current = useSyncExternalStore(subscribe, status, serverStatus);
   const retry = useCallback(() => {
     resetAppChannel();
-    setGeneration((n) => n + 1);
   }, []);
-  return { online: status === "open", status, retry };
+  return { online: current === "open", status: current, retry };
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "DZ-rami pour Android",
@@ -50,9 +51,9 @@ export default function AndroidDownloadPage() {
           </ul>
         </section>
 
-        <a href="/" className="text-center text-amber-300 underline">
+        <Link href="/" className="text-center text-amber-300 underline">
           Jouer directement dans le navigateur
-        </a>
+        </Link>
       </div>
     </main>
   );
