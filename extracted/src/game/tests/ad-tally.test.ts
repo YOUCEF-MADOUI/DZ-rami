@@ -36,7 +36,9 @@ describe('AdTally', () => {
     expect(sent).toHaveLength(0);
     time += 4 * MIN;
     await t.flush();
-    expect(sent).toEqual([{ command: 'ads', platform: 'android', banner: 2, interstitial: 1 }]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ command: 'ads', platform: 'android', banner: 2, interstitial: 1 });
+    expect(sent[0].batch).toMatch(/^[A-Za-z0-9_-]{6,64}$/);
     time += 5 * MIN;
     await t.flush();
     expect(sent).toHaveLength(1);
@@ -97,5 +99,23 @@ describe('AdTally', () => {
   it('sends nothing when there is nothing to report', async () => {
     await make().flush(true);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('AdTally batch id (lost acknowledgement)', () => {
+  it('resends the same batch with the same id after a failure, new counts wait for the next batch', async () => {
+    const t = make();
+    t.count('banner');
+    fail = true;
+    await t.flush(true);
+    t.count('banner');
+    fail = false;
+    await t.flush(true);
+    expect(sent[1]).toMatchObject({ banner: 1 });
+    expect(sent[1].batch).toBe(sent[0].batch);
+    expect(typeof sent[0].batch).toBe('string');
+    await t.flush(true);
+    expect(sent[2]).toMatchObject({ banner: 1 });
+    expect(sent[2].batch).not.toBe(sent[0].batch);
   });
 });

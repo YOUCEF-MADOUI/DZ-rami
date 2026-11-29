@@ -29,9 +29,11 @@ export interface HubSocket {
 }
 
 const MAX_SOCKETS_PER_TOKEN = 4;
-/** New sessions per address per minute. */
-const NEW_SESSIONS_PER_IP = 10;
+/** New sessions per address per minute (generous: many phones share one carrier address). */
+const NEW_SESSIONS_PER_IP = 30;
 const SATURATED_TEXT = "Serveur saturé, réessaie plus tard.";
+/** Ad reports accepted per minute for the whole server (one per device every 5 min: ~600 devices). */
+const ADS_PER_MINUTE = 120;
 const encoder = new TextEncoder();
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -42,7 +44,11 @@ export class OnlineHub {
     private sockets: () => Iterable<HubSocket>,
     /** Where ad reports go (the Durable Object storage); none in pure rule tests. */
     private ledger?: AdLedger,
+    private options: { adsPerMinute?: number } = {},
   ) {}
+
+  /** Last ad batch recorded per session: a resent batch (lost reply) counts once. */
+  private adBatches = new Map<string, string>();
 
   private send(socket: HubSocket, message: ServerMessage) {
     try {
@@ -119,9 +125,18 @@ export class OnlineHub {
       } else if (body.command === "ads") {
         // Ad counter: outside the game rules, never changes the serial.
         this.service.rate(`ads:${token}`, 1);
+        this.service.rate("ads-global", this.options.adsPerMinute ?? ADS_PER_MINUTE);
         const report = parseAdReport(body);
         if (!report) throw new OnlineError("Rapport invalide.", 400);
-        this.ledger?.add(report.platform, report.counts, report.adblock);
+        const empty = !report.counts.banner && !report.counts.interstitial && report.adblock === undefined;
+        const replay = report.batch !== undefined && this.adBatches.get(token) === report.batch;
+        if (!empty && !replay) {
+          this.ledger?.add(report.platform, report.counts, report.adblock);
+          if (report.batch !== undefined) {
+            if (this.adBatches.size > 10000) this.adBatches.clear();
+            this.adBatches.set(token, report.batch);
+          }
+        }
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else {
         reply = this.service.command(token, {

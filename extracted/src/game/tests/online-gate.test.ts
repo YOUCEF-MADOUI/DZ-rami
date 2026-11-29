@@ -36,6 +36,10 @@ class StubChannel {
     this.snapCbs.add(cb);
     return () => this.snapCbs.delete(cb);
   }
+  emit(s: OnlineSnapshot) {
+    this.snapshot = s;
+    for (const cb of this.snapCbs) cb(s);
+  }
   setStatus(s: ChannelStatus) {
     this.status = s;
     for (const cb of this.statusCbs) cb(s);
@@ -124,5 +128,23 @@ describe("useOnlineConnection on the shared channel", () => {
     act(() => root!.unmount());
     root = null;
     expect(made[0].closes).toBe(0);
+  });
+});
+
+describe('useOnlineConnection after a channel reset', () => {
+  it('follows the new channel created by "Réessayer"', () => {
+    getAppChannel();
+    const accepted: number[] = [];
+    function Probe() {
+      useOnlineConnection(s => accepted.push(s.serial), () => {});
+      return null;
+    }
+    act(() => {
+      root = createRoot(host);
+      root.render(createElement(Probe));
+    });
+    act(() => { resetAppChannel(); });
+    act(() => made[1].emit({ serial: 9, name: 'Ali', room: null, tables: [], retentionMinutes: 1440 } as unknown as OnlineSnapshot));
+    expect(accepted).toContain(9);
   });
 });

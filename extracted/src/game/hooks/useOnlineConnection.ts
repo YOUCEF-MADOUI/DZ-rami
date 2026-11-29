@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OnlineSnapshot } from "../online/protocol";
 import type { ChannelStatus } from "../online/channel";
-import { getAppChannel, resetAppChannel } from "../online/app-channel";
+import { getAppChannel, onAppChannelChange, resetAppChannel } from "../online/app-channel";
 
 export type OnlineTransport = "websocket";
 interface ConnectionState {
@@ -76,6 +76,9 @@ export function useOnlineConnection(
     acceptRef.current = accept;
     profileRef.current = profile;
   });
+  // Another screen ("Réessayer" on the connection gate) may replace the app
+  // channel: follow the new one, or the table would stop receiving pushes.
+  useEffect(() => onAppChannelChange(() => setAttempt((n) => n + 1)), []);
   useEffect(() => {
     const channel = getAppChannel();
     let first = true;

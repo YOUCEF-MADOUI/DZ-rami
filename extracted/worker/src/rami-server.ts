@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
-import { addToDay, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
+import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
 import type { Env } from "./index";
 
 interface Attachment {
@@ -29,21 +29,36 @@ export class RamiServer extends DurableObject<Env> {
     });
   }
 
-  /** Ad counter: one storage row per UTC day (`ads:YYYY-MM-DD`), one write per report. */
+  /**
+   * Ad counter: one storage row per UTC day (`ads:YYYY-MM-DD`). Reports are
+   * buffered in memory and written at most once a minute (a minute of counts
+   * may be lost if the object is evicted meanwhile; acceptable for estimates).
+   */
+  private adBuffer = new AdBuffer(60_000);
   private ledger: AdLedger = {
     add: (platform, counts, adblock) => {
-      const key = `ads:${utcDay(Date.now())}`;
-      const day = (this.ctx.storage.kv.get(key) as AdDay | undefined) ?? {};
-      this.ctx.storage.kv.put(key, addToDay(day, { platform, counts, ...(adblock === undefined ? {} : { adblock }) }));
+      this.adBuffer.add({ platform, counts, ...(adblock === undefined ? {} : { adblock }) }, Date.now());
+      this.writeAds(false);
     },
   };
 
-  /** Last 90 days of the ad counter, newest first. */
+  private writeAds(force: boolean) {
+    const due = this.adBuffer.takeIfDue(force ? Infinity : Date.now());
+    if (!due) return;
+    for (const [date, delta] of due) {
+      const key = `ads:${date}`;
+      this.ctx.storage.kv.put(key, addDays((this.ctx.storage.kv.get(key) as AdDay | undefined) ?? {}, delta));
+    }
+  }
+
+  /** Last 90 days of the ad counter, newest first (buffered counts included). */
   private stats(): Response {
     const days: ({ date: string } & AdDay)[] = [];
     for (let i = 0; i < 90; i++) {
       const date = utcDay(Date.now() - i * 86_400_000);
-      const day = this.ctx.storage.kv.get(`ads:${date}`) as AdDay | undefined;
+      const stored = this.ctx.storage.kv.get(`ads:${date}`) as AdDay | undefined;
+      const pending = this.adBuffer.pending(date);
+      const day = stored && pending ? addDays(stored, pending) : stored ?? pending;
       if (day) days.push({ date, ...day });
     }
     return Response.json({ days }, { headers: { "Cache-Control": "no-store" } });

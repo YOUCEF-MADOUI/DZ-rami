@@ -242,7 +242,9 @@ export class OnlineService {
     for (const [key, s] of Object.entries(next.sessions)) {
       if (s.roomId) continue;
       // `expires` is last activity + 30 days.
-      const idle = this.now() - (s.expires - SESSION_MS);
+      // Heartbeats only refresh presence (in memory): a solo player who keeps
+      // the app open is active even though nothing was written for an hour.
+      const idle = this.now() - Math.max(s.expires - SESSION_MS, this.seenAt(key));
       // Sessions that never took a name are forgotten after an hour, so
       // anonymous connections cannot fill the session cap for a month.
       if (s.expires < this.now() || (!s.name && idle > ANONYMOUS_SESSION_MS))

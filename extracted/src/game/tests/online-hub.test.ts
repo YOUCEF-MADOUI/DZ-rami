@@ -169,17 +169,31 @@ describe("OnlineHub", () => {
     expect(a.last("fatal")?.code).toBe("bad_message");
   });
 
+  it("an anonymous session stays alive while it keeps sending heartbeats", () => {
+    const solo = connect();
+    for (let i = 0; i < 6; i++) {
+      time += 20 * 60_000;
+      expect(req(solo, { command: "heartbeat" }).ok).toBe(true);
+      // Another player's command prunes the store meanwhile.
+      const other = connect();
+      req(other, { command: "create", name: `P${i}`, tableName: `T${i}`, private: false, config: { ...DEFAULT_CONFIG, playerCount: 2 } });
+    }
+    expect(req(solo, { command: "heartbeat" }).ok).toBe(true);
+    expect(solo.closedWith).toBeNull();
+  });
+
   it("limits new sessions per address", () => {
     const opened: FakeSocket[] = [];
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 31; i++) {
       const s = new FakeSocket();
       s.ip = "203.0.113.7";
       sockets.push(s);
       hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION }));
       opened.push(s);
     }
-    expect(opened[9].closedWith).toBeNull();
-    expect(opened[10].closedWith?.[0]).toBe(4290);
+    // 30 per minute: room for many players behind one carrier address (CGNAT).
+    expect(opened[29].closedWith).toBeNull();
+    expect(opened[30].closedWith?.[0]).toBe(4290);
     // Another address is not affected.
     const other = new FakeSocket();
     other.ip = "198.51.100.1";
@@ -209,6 +223,33 @@ describe("OnlineHub", () => {
     expect(service.serial).toBe(before);
     expect(b.sent.length).toBe(bSent);
     expect(reports).toEqual([["android", { banner: 3, interstitial: 1 }, false]]);
+  });
+
+  it("a replayed ads batch is recorded once", () => {
+    const reports: unknown[] = [];
+    hub = new OnlineHub(service, () => sockets, { add: (...args) => reports.push(args) });
+    const a = connect();
+    const body = { command: "ads", platform: "web", banner: 2, interstitial: 0, batch: "b-123456" };
+    expect(req(a, body).ok).toBe(true);
+    time += 61_000;
+    expect(req(a, body).ok).toBe(true);
+    expect(reports).toHaveLength(1);
+  });
+
+  it("an empty ads report writes nothing", () => {
+    const reports: unknown[] = [];
+    hub = new OnlineHub(service, () => sockets, { add: (...args) => reports.push(args) });
+    const a = connect();
+    expect(req(a, { command: "ads", platform: "web", banner: 0, interstitial: 0 }).ok).toBe(true);
+    expect(reports).toHaveLength(0);
+  });
+
+  it("caps ads reports globally", () => {
+    const reports: unknown[] = [];
+    hub = new OnlineHub(service, () => sockets, { add: (...args) => reports.push(args) }, { adsPerMinute: 3 });
+    const results = [0, 1, 2, 3, 4].map(() => req(connect(), { command: "ads", platform: "web", banner: 1, interstitial: 0 }));
+    expect(reports).toHaveLength(3);
+    expect(results.filter((r) => !r.ok).map((r) => r.status)).toEqual([429, 429]);
   });
 
   it("rejects an invalid ads report", () => {

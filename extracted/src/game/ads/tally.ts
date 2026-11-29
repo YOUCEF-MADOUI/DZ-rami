@@ -17,6 +17,17 @@ interface Saved {
   /** UTC day of the last ad-blocker state sent. */
   adblockSentDay?: string;
   lastSent: number;
+  /** Batch sent but not acknowledged: resent as is, with the same id. */
+  inflight?: { id: string; banner: number; interstitial: number; adblock?: boolean };
+}
+
+function batchId(): string {
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(9));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  }
 }
 
 export class AdTally {
@@ -43,6 +54,7 @@ export class AdTally {
           adblock: typeof v.adblock === "boolean" ? v.adblock : undefined,
           adblockSentDay: typeof v.adblockSentDay === "string" ? v.adblockSentDay : undefined,
           lastSent: Number(v.lastSent) || this.now(),
+          inflight: v.inflight && typeof v.inflight.id === "string" ? v.inflight : undefined,
         };
       }
     } catch {
@@ -74,26 +86,39 @@ export class AdTally {
   async flush(force = false): Promise<void> {
     if (this.sending) return;
     if (!force && this.now() - this.state.lastSent < AD_FLUSH_MS) return;
-    const banner = Math.min(this.state.banner, 500),
-      interstitial = Math.min(this.state.interstitial, 500),
-      adblock = this.state.adblock;
-    if (!banner && !interstitial && adblock === undefined) return;
-    const body: Record<string, unknown> = { command: "ads", platform: this.platform, banner, interstitial };
-    if (adblock !== undefined) body.adblock = adblock;
+    let batch = this.state.inflight;
+    if (!batch) {
+      const banner = Math.min(this.state.banner, 500),
+        interstitial = Math.min(this.state.interstitial, 500),
+        adblock = this.state.adblock;
+      if (!banner && !interstitial && adblock === undefined) return;
+      batch = { id: batchId(), banner, interstitial, ...(adblock === undefined ? {} : { adblock }) };
+      this.state.inflight = batch;
+      this.save();
+    }
+    const body: Record<string, unknown> = {
+      command: "ads",
+      platform: this.platform,
+      banner: batch.banner,
+      interstitial: batch.interstitial,
+      batch: batch.id,
+    };
+    if (batch.adblock !== undefined) body.adblock = batch.adblock;
     this.sending = true;
     try {
       await this.send(body);
       this.state = this.load();
-      this.state.banner = Math.max(0, this.state.banner - banner);
-      this.state.interstitial = Math.max(0, this.state.interstitial - interstitial);
-      if (adblock !== undefined) {
+      this.state.banner = Math.max(0, this.state.banner - batch.banner);
+      this.state.interstitial = Math.max(0, this.state.interstitial - batch.interstitial);
+      if (batch.adblock !== undefined) {
         this.state.adblock = undefined;
         this.state.adblockSentDay = utcDay(this.now());
       }
+      this.state.inflight = undefined;
       this.state.lastSent = this.now();
       this.save();
     } catch {
-      // Offline or refused: keep everything for the next attempt.
+      // Offline, refused or reply lost: the same batch (same id) goes next time.
     } finally {
       this.sending = false;
     }
