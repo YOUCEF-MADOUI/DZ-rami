@@ -120,6 +120,11 @@ export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,
       {sortMode==='manual'&&<span className="text-[10px] text-amber-400 ml-1">Manuel</span>}
       {groups.length>0&&<span className="text-[10px] text-green-400 ml-auto whitespace-nowrap">{groups.length} combinaison{groups.length>1?'s':''} détectée{groups.length>1?'s':''}</span>}
     </div>
+    {/* Landscape phones: one button cycles the sort (the bar above is hidden there). */}
+    <button type="button" className="hand-sort-cycle" aria-label={`Trier : ${sortMode==='suit'?'couleur':sortMode==='rank'?'valeur':'manuel'} (changer)`}
+      onClick={()=>onSortChange(sortMode==='suit'?'rank':'suit')}>
+      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">{sortMode==='suit'?'♠♥':sortMode==='rank'?'A→K':'✋'}</span>
+    </button>
     <div ref={containerRef} className="hand-fan relative"
       onPointerDownCapture={()=>{if(!gesture.current)suppressClick.current=false;}}
       onClickCapture={event=>{if(suppressClick.current&&event.detail!==0){event.stopPropagation();event.preventDefault();suppressClick.current=false;}}}

@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
+import GameTopBar from "../GameTopBar";
 import { useGameSounds } from "@/game/audio/useGameSounds";
 import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
@@ -306,6 +307,90 @@ export default function OnlineGameScreen({
       data-player-count={game.players.length}
       className="game-layout online-game flex-1 min-h-0 flex flex-col text-white table-large"
     >
+      <GameTopBar
+        onMenu={onBack}
+        onStats={() => setScores(true)}
+        items={{
+          vierge: game.vierge,
+          suite: game.suite,
+          total: game.lastOpeningTotal,
+          round: game.roundNumber,
+          stock: game.deckCount,
+          ...(spectator ? { who: "👁 Spectateur" } : { who: viewer.name, opened: viewer.status === "opened", score: viewer.score }),
+        }}
+        extra={
+          !spectator && (
+            <button className="flex-shrink-0 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
+              🚪
+            </button>
+          )
+        }
+      >
+      {spectator && (
+        <div
+          className="local-player-summary px-3 py-0.5 bg-slate-900/60 text-[10px] text-sky-200"
+          data-spectator-banner
+        >
+          <span>
+            👁 Vous regardez cette table en spectateur · {room.name}
+            {room.allowReplacement ? " · remplacement activé" : ""}
+          </span>
+          {room.canReplace && (
+            <button
+              className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
+              disabled={disabled}
+              onClick={() => void act({ type: "replace" })}
+            >
+              ✋ Prendre le siège de {room.leftSeats.find((s) => s.slot === room.canReplaceSlot)?.name ?? "ce joueur"}
+            </button>
+          )}
+          <button
+            className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"
+            disabled={disabled}
+            onClick={() => void act({ type: "stopWatching" })}
+          >
+            Quitter le spectacle
+          </button>
+        </div>
+      )}
+
+      {game.phase === "round_end" && (
+        <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
+          <span>Manche terminée — {room.name}</span>
+          {room.hostPlayerId === room.viewerId ? (
+            <button
+              className="btn-primary px-3 py-1 text-xs"
+              disabled={disabled}
+              onClick={() => void act({ type: "nextRound" })}
+            >
+              Manche Suivante
+            </button>
+          ) : (
+            <span>En attente de l’hôte…</span>
+          )}
+          <button
+            className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"
+            onClick={onLeave}
+          >
+            🚪 Quitter la table
+          </button>
+        </div>
+      )}
+
+      {!room.members.find((m) => m.playerId === room.hostPlayerId)?.connected &&
+        room.hostPlayerId !== room.viewerId && (
+          <div className="local-player-summary px-3 py-0.5 bg-slate-900/50 text-[10px] text-slate-400">
+            <span>L’hôte est absent.</span>
+            <button
+              className="btn-secondary px-2 py-0.5 text-[10px]"
+              disabled={disabled}
+              onClick={onClaimHost}
+            >
+              👑 Reprendre le rôle d’hôte
+            </button>
+          </div>
+        )}
+      </GameTopBar>
       <DiscardEffects event={game.lastDiscard} />
       <StockEffects
         round={game.roundNumber}
@@ -492,6 +577,7 @@ export default function OnlineGameScreen({
           data-seat="south"
           className="game-hand-panel bg-slate-800 border-t-2 border-amber-900/40"
         >
+          <div className="hand-controls">
           {game.phase === "playing" && !mine && (
             <div className="text-center py-1 bg-slate-900/50 border-b border-slate-700/50">
               <span className="text-amber-400 font-bold text-sm card-pulse">
@@ -684,6 +770,7 @@ export default function OnlineGameScreen({
               </span>
             )}
           </div>
+          </div>
           <PlayerHand
             cards={cards}
             selectedCards={selectedIds}
@@ -780,131 +867,6 @@ export default function OnlineGameScreen({
           />
         </section>
       )}
-      {/* Identical info bar to the local screen, in the same place. */}
-      <div className="game-info-bar flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-800/90 border-b border-slate-700 z-20">
-        <button onClick={onBack} className="text-amber-400 text-sm font-bold">
-          ← Menu
-        </button>
-        <div className="min-w-0 flex-1 flex flex-wrap justify-center items-center gap-x-2 text-[11px]">
-          <span className="text-slate-400">
-            VIERGE :{" "}
-            <span className="text-emerald-300 font-bold">{game.vierge}</span>
-          </span>
-          <span className="text-slate-400">
-            SUITE :{" "}
-            <span className="text-amber-400 font-bold">{game.suite}</span>
-          </span>
-          <span className="text-slate-400">
-            TOTAL :{" "}
-            <span className="text-amber-400 font-bold">
-              {game.lastOpeningTotal}
-            </span>
-          </span>
-          <span className="text-slate-500">|</span>
-          <span className="text-slate-400">
-            R{game.roundNumber} · Pioche:{" "}
-            <span className="text-amber-400 font-bold">{game.deckCount}</span>
-          </span>
-        </div>
-        <button
-          onClick={() => setScores(true)}
-          className="text-amber-400 text-sm font-bold"
-          aria-label="Scores"
-        >
-          📊
-        </button>
-      </div>
-
-      {spectator && (
-        <div
-          className="local-player-summary px-3 py-0.5 bg-slate-900/60 text-[10px] text-sky-200"
-          data-spectator-banner
-        >
-          <span>
-            👁 Vous regardez cette table en spectateur · {room.name}
-            {room.allowReplacement ? " · remplacement activé" : ""}
-          </span>
-          {room.canReplace && (
-            <button
-              className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
-              disabled={disabled}
-              onClick={() => void act({ type: "replace" })}
-            >
-              ✋ Prendre le siège de {room.leftSeats.find((s) => s.slot === room.canReplaceSlot)?.name ?? "ce joueur"}
-            </button>
-          )}
-          <button
-            className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"
-            disabled={disabled}
-            onClick={() => void act({ type: "stopWatching" })}
-          >
-            Quitter le spectacle
-          </button>
-        </div>
-      )}
-
-      {game.phase === "playing" && !spectator && (
-        <div className="local-player-summary px-3 py-0.5 bg-slate-900/50 text-[10px] text-slate-400">
-          <span>
-            <span
-              className="player-color-dot"
-              style={{ backgroundColor: playerColor(game.players, viewer.id) }}
-            />{" "}
-            {viewer.name} · {viewer.seat} · {viewer.handCount} cartes
-            {game.config.variant === "teams"
-              ? ` · Équipe ${["south", "north"].includes(viewer.seat) ? 1 : 2}`
-              : ""}
-            {` · ${room.name}`}
-          </span>
-          <span>
-            {viewer.status === "opened" ? "✅ Ouvert" : "⏳ Non ouvert"}
-          </span>
-          <span>Score : {viewer.score}</span>
-          <button
-            className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"
-            onClick={onLeave}
-          >
-            🚪 Quitter la table
-          </button>
-        </div>
-      )}
-
-      {game.phase === "round_end" && (
-        <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
-          <span>Manche terminée — {room.name}</span>
-          {room.hostPlayerId === room.viewerId ? (
-            <button
-              className="btn-primary px-3 py-1 text-xs"
-              disabled={disabled}
-              onClick={() => void act({ type: "nextRound" })}
-            >
-              Manche Suivante
-            </button>
-          ) : (
-            <span>En attente de l’hôte…</span>
-          )}
-          <button
-            className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"
-            onClick={onLeave}
-          >
-            🚪 Quitter la table
-          </button>
-        </div>
-      )}
-
-      {!room.members.find((m) => m.playerId === room.hostPlayerId)?.connected &&
-        room.hostPlayerId !== room.viewerId && (
-          <div className="local-player-summary px-3 py-0.5 bg-slate-900/50 text-[10px] text-slate-400">
-            <span>L’hôte est absent.</span>
-            <button
-              className="btn-secondary px-2 py-0.5 text-[10px]"
-              disabled={disabled}
-              onClick={onClaimHost}
-            >
-              👑 Reprendre le rôle d’hôte
-            </button>
-          </div>
-        )}
       {baseInspect && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"

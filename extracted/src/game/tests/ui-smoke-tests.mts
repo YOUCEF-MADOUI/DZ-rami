@@ -692,7 +692,10 @@ check('The batch pose is announced',/2 combinaisons posées/.test(document.body.
 // Restore the shared fixture the following layout checks rely on.
 await mountScenario('after-locks',eightFixture);
 
-check('Menu and counters are below the hand as in the reference sketch',!!(document.querySelector('[data-local-hand-panel]')!.compareDocumentPosition(document.querySelector('.game-info-bar')!)&Node.DOCUMENT_POSITION_FOLLOWING));
+// 1.2.0: Menu, counters and stats moved to one bar at the TOP (owner's request).
+check('Menu and counters sit in the top bar, before the table and the hand',!!document.querySelector('[data-game-top-bar]')
+  && !!(document.querySelector('[data-game-top-bar]')!.compareDocumentPosition(document.querySelector('[data-local-hand-panel]')!)&Node.DOCUMENT_POSITION_FOLLOWING)
+  && !document.querySelector('.game-info-bar'));
 check('Opponents use compact perimeter panels',document.querySelectorAll('.seat-panel').length===eightFixture.players.length-1);
 
 console.log(`\nUI smoke: ${passed} passed, ${failed} failed`);

@@ -29,6 +29,7 @@ import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winn
 import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
+import GameTopBar from './GameTopBar';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 
@@ -519,6 +520,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
 
   return (
     <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
+      <GameTopBar onMenu={onBack} onStats={() => setShowScores(true)}
+        items={{ vierge: viergeThreshold, suite: gameState.suite, total: liveTotal, round: gameState.roundNumber, stock: gameState.deck.length,
+          who: `${hp.name} · ${SEAT_LABELS[hp.seat]}`, opened: hp.status === 'opened', score: hp.score, scoreLabel: isTeamMode(config) ? TEAM_NAMES[teamOf(hp)] : 'Score', combos: handGroups.length }} />
       <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
       <DiscardEffects event={publicView.lastDiscard}/>
 
@@ -718,6 +722,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
               onReady={() => { setReadyTurn(turnSerial(gameState)); actions.clearSelection(); }}
             />
           ) : (<>
+          <div className="hand-controls">
           {dealing&&<div className="text-center text-xs text-sky-200 py-1">Distribution des cartes…</div>}
           {!dealing && !isMyTurn && <div className="text-center py-1 bg-slate-900/50 border-b border-slate-700/50"><span className="text-amber-400 font-bold text-sm card-pulse">🤖 {cp.name} joue...</span></div>}
           <div className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto border-b border-slate-700/50 items-center">
@@ -766,6 +771,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             </>)}
             {!isMyTurn && canReport && <span className="text-[10px] text-slate-400 whitespace-nowrap">Cliquez sur un nom adverse pour le signaler</span>}
           </div>
+          </div>
           <PlayerHand
             cards={orderedHand}
             selectedCards={isMyTurn ? selectedCards : []}
@@ -783,26 +789,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />
           </>)}
         </section>
-      )}
-
-      <div className="game-info-bar flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-800/90 border-b border-slate-700 z-20">
-        <button onClick={onBack} className="text-amber-400 text-sm font-bold">← Menu</button>
-        <div className="min-w-0 flex-1 flex flex-wrap justify-center items-center gap-x-2 text-[11px]">
-          <span className="text-slate-400">VIERGE : <span className="text-emerald-300 font-bold">{viergeThreshold}</span></span>
-          <span className="text-slate-400">SUITE : <span className="text-amber-400 font-bold">{gameState.suite}</span></span>
-          <span className="text-slate-400">TOTAL : <span className="text-amber-400 font-bold">{liveTotal}</span></span>
-          <span className="text-slate-500">|</span>
-          <span className="text-slate-400">R{gameState.roundNumber} · Pioche: <span className="text-amber-400 font-bold">{gameState.deck.length}</span></span>
-        </div>
-        <button onClick={() => setShowScores(true)} className="text-amber-400 text-sm font-bold">📊</button>
-      </div>
-
-      {gameState.phase === 'playing' && (
-          <div className="local-player-summary px-3 py-0.5 bg-slate-900/50 text-[10px] text-slate-400">
-            <span><span className="player-color-dot" style={{backgroundColor:playerColor(publicView.players,hp.id)}}/> {hp.name}{dealer.id===hp.id?' · Donneur':''} · {SEAT_LABELS[hp.seat]}{gameState.firstPlayerIndex === 0 ? ' · Départ (15 cartes)' : ''} · {hp.hand.length} cartes</span>
-            <span>{hp.status === 'opened' ? '✅ Ouvert' : '⏳ Non ouvert'}</span>
-            <span>{isTeamMode(config)?TEAM_NAMES[teamOf(hp)]:'Score'}: {hp.score}</span>
-          </div>
       )}
 
     </div>
