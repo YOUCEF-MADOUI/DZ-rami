@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
+import { useMonetization } from "@/game/ads/MonetizationProvider";
+import { useRoundAdBreak } from "@/game/ads/round-ad";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
 import {
   getSeatOrder,
@@ -77,6 +79,8 @@ export default function OnlineGameScreen({
         }
       : game.players.find((p) => p.id === game.viewerId)!;
   const storageKey = `dz-rami:online-view:${room.id}:${game.viewerId}`;
+  const { adBreak } = useMonetization();
+  useRoundAdBreak(room.id, game.roundNumber, adBreak);
   const [view, setView] = useState<HandView>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
