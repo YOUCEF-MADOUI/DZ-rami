@@ -38,6 +38,12 @@ si c'est rentable.
    et on ne passe pas à la manche suivante.
 5. **Un interrupteur unique** (`NEXT_PUBLIC_ADS` = `house` | `admob` | `adsense`)
    pour brancher plus tard les vraies régies, sans retoucher l'interface.
+6. **Détecteur de bloqueur de pub**, en deux temps (décision du propriétaire) :
+   - **maintenant** (`house`) : il détecte et compte, **sans bloquer**, et
+     `/stats` montre la part de joueurs avec un bloqueur ;
+   - **à l'activation** (`admob` / `adsense`) : il bloque le jeu avec le message
+     « Un bloqueur de publicité empêche le jeu de fonctionner. Désactive-le
+     pour DZ-rami, puis appuie sur Réessayer. ».
 
 ## Hors périmètre (pour plus tard)
 
@@ -117,6 +123,33 @@ qu'elle réutilise la connexion indispensable au point 4.
   - une coupure **pendant** une manche ne l'interrompt pas : le contrôle se
     fait aux passages de manche, qui sont aussi les moments de pub.
 
+### Détecteur de bloqueur
+
+- **Sonde** : un `fetch` en `mode: "no-cors"` vers
+  `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js`
+  (`cache: "no-store"`, délai maximal de 5 s).
+  - Il est lancé au démarrage, puis au plus une fois par heure.
+  - Un échec réseau sur la sonde **alors que** le canal de jeu est `open`
+    compte comme un indice.
+  - **Deux indices de suite** valent « bloqueur détecté ».
+  - Si le canal n'est pas `open`, aucune conclusion n'est tirée (c'est une
+    coupure, pas un bloqueur).
+- **Comptage** :
+  - le client ajoute `adblock: true | false` à son envoi `ads`, au plus une
+    fois par jour et par appareil ;
+  - le serveur compte les appareils avec et sans bloqueur par jour et par
+    plateforme, dans la même ligne `ads:YYYY-MM-DD` ;
+  - `/stats` affiche le pourcentage.
+- **Mode `house`** : rien n'est montré au joueur.
+- **Modes `admob` / `adsense`** (hors périmètre ici, préparé par
+  l'interrupteur) :
+  - dans l'app, on combinera la sonde et le code d'erreur AdMob (erreur
+    réseau = bloqué ; pas de pub disponible = on laisse jouer) ;
+  - sur le site, on activera le message officiel de récupération
+    anti-bloqueur d'AdSense (« Confidentialité et messages »).
+- **Confidentialité** : la sonde transmet l'adresse IP du joueur à Google. La
+  page de confidentialité le dira quand les vraies pubs seront activées.
+
 ### Côté serveur
 
 - **`OnlineHub`** traite `command: "ads"` comme `heartbeat` : hors règles, sans
@@ -158,9 +191,12 @@ qu'elle réutilise la connexion indispensable au point 4.
 
 - **L'APK 1.1.0 déjà publié** garde ses modes hors-ligne sans pub. On ne peut
   pas le corriger à distance. Il a très peu d'installations à ce jour.
-- **Un bloqueur de pubs** (DNS privé par exemple) laissera passer le serveur de
-  jeu. Quand les vraies pubs seront actives, une pub absente ne bloquera pas la
-  partie, car une absence de pub arrive aussi sans bloqueur.
+- **Le détecteur de bloqueur n'est pas infaillible.**
+  - Un bloqueur qui laisse passer la sonde passe inaperçu.
+  - Une connexion instable peut fausser le résultat ; d'où la règle des deux
+    échecs et le bouton « Réessayer ».
+  - Une simple absence de pub (aucune pub disponible) ne bloquera jamais la
+    partie.
 - **Les compteurs mesurent des occasions d'affichage**, pas des pubs vraiment
   servies. Le taux de remplissage réel d'AdMob sera inférieur à 100 %.
 
@@ -185,6 +221,10 @@ qu'elle réutilise la connexion indispensable au point 4.
   - les entrées invalides sont refusées ;
   - la limite de débit s'applique.
 - Worker : `ads:` est écrit et `/api/stats` relu (vitest du Worker).
+- Détecteur :
+  - deux échecs de sonde avec le canal `open` donnent « bloqueur » ;
+  - un seul échec, ou un échec avec le canal fermé, ne donne rien ;
+  - en mode `house`, rien n'est montré au joueur.
 - Interface :
   - interstitiel avant « Commencer » et « Manche suivante », pas à la reprise
     ni en fin de partie ;
