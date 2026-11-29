@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "build:mobile": "node scripts/build-mobile.mjs",
-    "android:sync": "npm run build:mobile && npx cap sync android",
+    "android:sync": "node scripts/build-mobile.mjs --sync",
     "android:icons": "node scripts/make-android-icons.mjs",
     "android:verify": "node scripts/verify-android.mjs",
     "lint": "eslint .",

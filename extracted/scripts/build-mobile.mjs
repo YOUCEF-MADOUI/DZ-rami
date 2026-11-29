@@ -5,6 +5,7 @@
  *
  *   npm run build:mobile
  *   npm run build:mobile -- --api-base https://rami.example.com
+ *   npm run android:sync -- --api-base https://rami.example.com   (export + cap sync)
  *
  * Only the online mode uses `NEXT_PUBLIC_API_BASE`; solo, 2v2 and local
  * multiplayer are fully offline. The website itself is built with
@@ -49,7 +50,18 @@ if (!existsSync(join(outDir, "index.html"))) {
   console.error("✖ L’export statique n’a produit aucun out/index.html.");
   process.exit(1);
 }
-console.log(
-  `\n✔ Export prêt dans out/ ${apiBase ? "(en ligne activé)" : ""}` +
-    "\n  Étape suivante : npx cap sync android && cd android && ./gradlew assembleRelease",
-);
+console.log(`\n✔ Export prêt dans out/ ${apiBase ? `(serveur en ligne : ${apiBase})` : ""}`);
+
+// `--sync` copies the export into the Android project (same arguments, so
+// `npm run android:sync -- --api-base …` really reaches the export).
+if (process.argv.includes("--sync")) {
+  const sync = spawnSync("npx", ["cap", "sync", "android"], {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (sync.status !== 0) process.exit(sync.status ?? 1);
+  console.log("✔ Copié dans android/ — étape suivante : cd android && ./gradlew assembleRelease");
+} else {
+  console.log("  Étape suivante : npx cap sync android && cd android && ./gradlew assembleRelease");
+}
