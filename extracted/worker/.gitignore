@@ -1,2 +1,4 @@
 node_modules
 .wrangler
+# Jeton Cloudflare local (CLOUDFLARE_API_TOKEN) : ne jamais commiter.
+.env
