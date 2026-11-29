@@ -45,6 +45,35 @@ si c'est rentable.
      « Un bloqueur de publicité empêche le jeu de fonctionner. Désactive-le
      pour DZ-rami, puis appuie sur Réessayer. ».
 
+7. **Effets sonores**, dans la même version 1.2.0 :
+
+| Moment | Quand il sonne |
+|---|---|
+| Distribution | au début de la donne de chaque manche |
+| Tirage | chaque carte prise à la pioche ou à la défausse, par n'importe quel joueur (plus doux pour l'IA et les autres) |
+| Défausse | chaque carte défaussée, par n'importe quel joueur (plus doux pour l'IA et les autres) |
+| C'est ton tour | quand ton tour commence ; en mode même appareil, quand l'appareil passe au joueur suivant |
+| Nouvelle manche | à l'ouverture de chaque manche, après l'écran « Publicité » |
+| Victoire | quand tu gagnes la manche ou la partie (ou ton équipe en 2 contre 2) ; rien quand un autre gagne |
+
+- **Source** : packs Kenney sous licence CC0 (Casino Audio, Interface Sounds,
+  Music Jingles), récupérés sur OpenGameArt. La licence est copiée avec les
+  sons dans `public/sounds/LICENSE-Kenney.txt`.
+- **Choix des sons** : le propriétaire les choisit sur une page d'écoute. Les
+  fichiers retenus sont copiés dans `public/sounds/` et pèsent moins de 200 Ko
+  au total.
+- **Format** : OGG Vorbis (lu par Android et Chrome). Une version MP3 de
+  secours pour Safari peut venir plus tard si le site doit marcher sur iPhone.
+- **Lecture** : un petit module `src/game/audio/`.
+  - Les sons sont préchargés et joués avec l'API Web Audio.
+  - Il se débloque au premier appui du joueur (règle des navigateurs).
+  - Il est silencieux pendant l'écran « Publicité ».
+- **Déclenchement par différence d'état** (local et en ligne) : on compare
+  l'état précédent au nouveau (nombre de cartes de chaque joueur, défausse,
+  joueur actif, phase, numéro de manche). Le moteur du jeu n'est pas modifié.
+- **Bouton « Son activé / coupé »** dans les paramètres, gardé dans
+  `localStorage`. Il est activé par défaut.
+
 ## Hors périmètre (pour plus tard)
 
 - Le SDK AdMob, AdSense et le consentement RGPD (UMP) : à faire au moment
@@ -225,6 +254,11 @@ qu'elle réutilise la connexion indispensable au point 4.
   - deux échecs de sonde avec le canal `open` donnent « bloqueur » ;
   - un seul échec, ou un échec avec le canal fermé, ne donne rien ;
   - en mode `house`, rien n'est montré au joueur.
+- Sons :
+  - chaque transition d'état déclenche le bon son et un seul (tirage,
+    défausse, tour, manche, victoire, distribution) ;
+  - le bouton « Son coupé » rend tout silencieux et reste mémorisé ;
+  - aucun son pendant l'écran « Publicité ».
 - Interface :
   - interstitiel avant « Commencer » et « Manche suivante », pas à la reprise
     ni en fin de partie ;
