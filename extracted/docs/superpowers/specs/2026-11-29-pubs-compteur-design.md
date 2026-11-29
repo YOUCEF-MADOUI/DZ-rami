@@ -83,6 +83,68 @@ si c'est rentable.
 - **Bouton « Son activé / coupé »** dans les paramètres, gardé dans
   `localStorage`. Il est activé par défaut.
 
+8. **Écran de jeu : barre du haut et vrai mode paysage**, en local comme en
+   ligne.
+
+**Problème constaté.** Sur un téléphone en paysage (environ 780×340 utiles),
+l'écran de jeu empile verticalement, dans cet ordre :
+- la table ;
+- la défausse (80 à 140 px) ;
+- les boutons d'action ;
+- la barre de tri ;
+- la main ;
+- la barre d'infos ;
+- le résumé du joueur.
+
+Les blocs fixes prennent toute la hauteur, et la table (`flex-1`) tombe à
+0 px : on ne voit plus ni les adversaires ni les combinaisons posées
+(reproduit à 780×340 et sur la capture du propriétaire).
+
+**Partout (portrait et paysage) : une seule barre en haut.**
+- Elle fusionne la barre d'infos et le résumé du joueur, sur une ligne :
+  `← Menu` à gauche, `📊` à droite, et au centre « VIERGE · SUITE · TOTAL ·
+  Manche N · Pioche N · Ouvert / Non ouvert · Score ».
+- Elle fait 28 px environ, avec des textes courts. Ce qui ne tient pas passe
+  dans `📊`.
+- En portrait, le bas de l'écran est ainsi libre pour le bandeau publicitaire
+  de 50 px.
+
+**Paysage sur téléphone** (`orientation: landscape` et hauteur ≤ 500 px) :
+nouvelle grille. Les tablettes et les ordinateurs gardent la disposition
+actuelle.
+
+```
+┌ ← Menu │ VIERGE 91 · SUITE 91 · TOTAL 0 · M1 · Pioche 51 · Non ouvert · 0 │ 📊 ┐ 28 px
+├──────────────────────────────────────────────┬─────────────────┤
+│ Karim 14 🂠   Yacine 14 🂠   Amine 14 🂠      │  🂠 51   [2♦]    │
+│                                              │  Pioche Défausse│
+│        TABLE : combinaisons posées           │  [📥 Piocher]   │
+│                                              │  [✋ CHOP]      │
+├──────────────────────────────────────────────┴─────────────────┤
+│ ⇅ │ K♥ K♣ Q♠ J♠ J♦ 10♠ 10♣ 9♥ 9♦ 7♠ 6♠ 6♦ 5♣   (main)              │ ~100 px
+└────────────────────────────────────────────────────────────────┘
+```
+
+- **Colonne de droite** (environ 150 px, sous le pouce droit) :
+  - la pioche, la défausse et la base, empilées ;
+  - les boutons d'action (Piocher / Défausser, CHOP, Poser, Valider
+    l'ouverture…), en colonne et défilants s'ils sont nombreux.
+- **Adversaires** : une bande compacte (nom, nombre de cartes, ✓ ouvert,
+  bouton zoom) au lieu des éventails de dos de cartes, qui coûtent trop de
+  hauteur.
+- **Table** : elle prend tout l'espace restant. `FittedTable` y réduit les
+  combinaisons comme aujourd'hui.
+- **Main** : une rangée de cartes réduites (environ 46×68 px) ; la carte
+  choisie se soulève.
+  - Le tri (Couleur / Valeur / Manuel) tient dans un seul bouton `⇅` à
+    gauche de la main : un appui passe au tri suivant.
+  - Le libellé « N combinaisons détectées » va dans la barre du haut.
+- **Écrans par-dessus le jeu** (« Passe l'appareil », fin de manche, zooms,
+  pub) : inchangés, ils couvrent tout l'écran.
+- **Résultat attendu** : à 780×340, 800×360 et 915×412, on voit en même temps
+  les adversaires, la table, la défausse, les actions et toute la main, sans
+  défilement de la page.
+
 ## Hors périmètre (pour plus tard)
 
 - Le SDK AdMob, AdSense et le consentement RGPD (UMP) : à faire au moment
@@ -246,7 +308,8 @@ qu'elle réutilise la connexion indispensable au point 4.
   protection par clé peut venir plus tard.
 - Les valeurs d'eCPM de départ (hypothèses, modifiables dans la page).
 - La vérification des 0 px de débordement en portrait 412×915 et 360×640,
-  bandeau compris.
+  bandeau compris, et en paysage 780×340, 800×360 et 915×412 (local, en ligne,
+  2 à 5 joueurs, mode même appareil).
 
 ## Tests attendus
 
