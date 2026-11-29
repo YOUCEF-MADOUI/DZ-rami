@@ -7,12 +7,14 @@ const PORTRAIT = '(orientation: portrait)';
 /** One banner impression per full minute on screen, like an AdMob refresh. */
 export const BANNER_REFRESH_MS = 60_000;
 
+// Very old WebViews (and bare test DOMs) lack matchMedia: no banner there.
+const portraitQuery = () => (typeof window.matchMedia === 'function' ? window.matchMedia(PORTRAIT) : null);
 function subscribePortrait(notify: () => void) {
-  const mql = window.matchMedia(PORTRAIT);
-  mql.addEventListener('change', notify);
-  return () => mql.removeEventListener('change', notify);
+  const mql = portraitQuery();
+  mql?.addEventListener('change', notify);
+  return () => mql?.removeEventListener('change', notify);
 }
-const isPortrait = () => window.matchMedia(PORTRAIT).matches;
+const isPortrait = () => portraitQuery()?.matches ?? false;
 const noPortraitOnServer = () => false;
 
 function subscribeVisible(notify: () => void) {

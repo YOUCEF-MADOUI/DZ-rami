@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { getAppChannel } from '../online/app-channel';
 import { adPlatform } from './config';
 import { AdTally } from './tally';
+import { AdblockDetector, useAdblockProbe } from './adblock';
 
 let tally: AdTally | null = null;
 
@@ -34,4 +35,16 @@ export function useAdTallyFlushing(): void {
       document.removeEventListener('visibilitychange', onHide);
     };
   }, []);
+}
+
+const appDetector = () =>
+  new AdblockDetector(
+    ((input, init) => globalThis.fetch(input, init)) as typeof fetch,
+    () => getAppChannel().currentStatus() === 'open',
+  );
+const reportAdblock = (blocked: boolean) => getAppTally().setAdblock(blocked);
+
+/** Counts devices with an ad blocker (house mode: nothing is shown to the player). */
+export function useAppAdblockProbe(): void {
+  useAdblockProbe(appDetector, reportAdblock);
 }
