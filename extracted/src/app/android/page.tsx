@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 /** Always the APK attached to the latest GitHub release. */
 const APK_URL = "https://github.com/YOUCEF-MADOUI/DZ-rami/releases/latest/download/dz-rami.apk";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 
 export default function AndroidDownloadPage() {
   return (
@@ -41,7 +41,8 @@ export default function AndroidDownloadPage() {
         <section className="rounded-xl bg-slate-800 p-5 text-slate-300">
           <h2 className="mb-3 text-lg font-semibold text-white">Bon à savoir</h2>
           <ul className="list-disc space-y-2 pl-5">
-            <li>Solo, 2 contre 2 et multijoueur sur un seul téléphone marchent sans internet.</li>
+            <li>Une connexion internet (Wi-Fi ou 4G) est nécessaire pour jouer, dans tous les modes.</li>
+            <li>Effets sonores inclus : tu peux les couper dans les Paramètres.</li>
             <li>Le multijoueur en ligne marche en Wi-Fi comme en 4G.</li>
             <li>
               Pour mettre à jour, télécharge simplement la nouvelle version et installe-la par-dessus : tes réglages

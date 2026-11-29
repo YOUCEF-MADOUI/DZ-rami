@@ -6,8 +6,8 @@
  * build (Capacitor) points at the hosted HTTPS server through
  * `NEXT_PUBLIC_API_BASE`, inlined at build time.
  *
- * Only the online mode is affected. Solo, 2-versus-2 and local pass-and-play
- * never touch the network.
+ * Since 1.2.0 every game mode keeps this connection open: it proves the
+ * device is online (required to play) and carries the ad counter.
  */
 export function apiBase(): string {
   const raw = process.env.NEXT_PUBLIC_API_BASE ?? "";

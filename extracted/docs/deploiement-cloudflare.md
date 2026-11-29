@@ -65,7 +65,12 @@ La première fois, Cloudflare peut te demander de choisir un sous-domaine
 
 ```bash
 curl https://rami.ton-domaine.com/healthz   # doit répondre : ok
+curl https://rami.ton-domaine.com/api/stats # compteur de pubs (JSON)
 ```
+
+La page **`/stats`** (non référencée) affiche les pubs qui auraient été
+affichées, jour par jour, et le revenu estimé selon un prix pour 1000 pubs que
+tu ajustes dans la page.
 
 Ouvre ensuite `https://rami.ton-domaine.com` dans deux navigateurs (ou un
 navigateur et une fenêtre privée) → **Multijoueur** : l'en-tête doit afficher
@@ -107,6 +112,10 @@ compteur) et chaque table active 3 lignes de plus par minute, soit environ
 connecté envoie un signal de présence toutes les 5 s (environ 860 requêtes s'il
 reste connecté toute la journée). C'est largement assez entre amis.
 
+Depuis la 1.2.0, **toutes les parties** (solo comprise) gardent cette connexion
+ouverte : internet est obligatoire pour jouer. Le compteur de pubs, lui, coûte
+au plus **un envoi par appareil toutes les 5 minutes**, soit une écriture.
+
 Si une limite est atteinte, les joueurs voient « Serveur saturé, réessaie plus
 tard. » jusqu'au lendemain (remise à zéro à 00:00 UTC), et rien n'est facturé :
 le plan gratuit refuse, il ne facture pas.
@@ -117,6 +126,10 @@ le plan gratuit refuse, il ne facture pas.
 npm run build       # out/ doit exister
 npm run worker:dev  # site + /ws sur http://localhost:8787
 ```
+
+> Le script `worker:dev` passe `--local-upstream localhost:8787`, nécessaire depuis que le Worker est rattaché à
+> `rami.livereon.com` : sans lui, `wrangler dev` réécrit les requêtes vers ce
+> domaine et refuse le WebSocket local (403).
 
 `worker/.dev.vars` autorise `http://localhost:3000`, `http://localhost:8787` et
 `http://127.0.0.1:8787`. Pour jouer à deux sur le même PC, ouvre un onglet sur

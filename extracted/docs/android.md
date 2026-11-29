@@ -5,10 +5,17 @@ DZ-rami est un Next.js dont **presque tout le code est déjà côté client**
 base de code est exportée en site statique et embarquée dans une application
 Android, sans réécriture.
 
-- **Solo, 2 contre 2 et multijoueur local** : fonctionnent **hors-ligne**, sans
-  réseau, dès la première version.
-- **Multijoueur en ligne** : l'app se connecte au Worker Cloudflare
-  (`NEXT_PUBLIC_API_BASE`, voir `docs/deploiement-cloudflare.md`).
+- **Depuis la 1.2.0, internet est obligatoire dans tous les modes** (solo,
+  2 contre 2, plusieurs sur un appareil, en ligne) : l'app garde une connexion
+  au Worker Cloudflare (`NEXT_PUBLIC_API_BASE`, voir
+  `docs/deploiement-cloudflare.md`). Sans connexion : « Connexion internet
+  requise pour jouer » et un bouton « Réessayer ».
+- **Pubs (promo maison pour l'instant)** : bandeau de 50 px en portrait, écran
+  « Publicité » au lancement et à chaque manche, compteur côté serveur
+  (`/stats`). Interrupteur `NEXT_PUBLIC_ADS` (`house` aujourd'hui ; `admob`
+  et `adsense` plus tard). Voir `docs/superpowers/specs/2026-11-29-pubs-compteur-design.md`.
+- **Sons** : `public/sounds/` (Kenney, CC0), bouton « Son activé / coupé » dans
+  les Paramètres.
 
 ## Ce qui est déjà prêt dans le dépôt
 
@@ -139,8 +146,8 @@ le Worker : aucun réglage CORS ni cookie. Le jeton de session et l'identité de
 l'appareil sont gardés dans `localStorage` et survivent à la fermeture de l'app.
 
 Sans `--api-base`, l'app cherche le serveur sur sa propre origine, qui n'existe
-pas : le mode en ligne affiche « Reconnexion… ». Solo, 2 contre 2 et multijoueur
-local restent 100 % hors-ligne dans tous les cas.
+pas : aucune partie ne peut démarrer (« Connexion internet requise pour
+jouer »). Construis toujours l'APK avec `--api-base`.
 
 Si l'app installée est trop ancienne pour le serveur (`PROTOCOL_VERSION`), elle
 affiche « Mets à jour l'application. » : il faut installer le nouvel APK.
@@ -152,8 +159,9 @@ affiche « Mets à jour l'application. » : il faut installer le nouvel APK.
 | **0. Préparation** | base d'API configurable, export statique, script de build, config Capacitor | ✅ fait |
 | **1. Coquille Android** | `cap add android`, bouton retour, safe areas, `100dvh` | ✅ fait |
 | **2. Finition** | icônes, splash, écran maintenu allumé, orientation, thème | ✅ fait |
-| **3. APK** | APK de test 1.1.0 compilé (JDK 21 + SDK 35) ; APK signé avec la clé de release | reste la clé de signature |
-| **4. En ligne** | Worker Cloudflare + Durable Object (`worker/`), client WebSocket | ✅ fait — reste le déploiement sur le domaine |
+| **3. APK** | APK signé avec la clé de release (1.1.0, puis 1.2.0) | ✅ fait |
+| **4. En ligne** | Worker Cloudflare + Durable Object (`worker/`), client WebSocket | ✅ déployé sur rami.livereon.com |
+| **5. 1.2.0** | pubs maison + compteur, internet obligatoire, sons, barre en haut, vrai paysage | ✅ fait |
 
 ## Vérifications
 
