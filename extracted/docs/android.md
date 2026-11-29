@@ -81,8 +81,13 @@ tester, impossible à distribuer. `versionCode` / `versionName` sont dans
 
 ### Prérequis du poste de compilation
 
-**JDK 17** + **Android SDK 35** (via Android Studio), variables `JAVA_HOME` et
+**JDK 17 ou 21** + **Android SDK 35** (via Android Studio), variables `JAVA_HOME` et
 `ANDROID_HOME` définies, puis `npx cap sync android` une dernière fois.
+
+> ⚠️ Le JDK fourni avec les versions récentes d'Android Studio (`jbr`) est en
+> **Java 25**, trop récent pour Gradle 8.11 (« Unsupported class file major
+> version 69 »). Pointe `JAVA_HOME` vers un JDK 21, par exemple Eclipse
+> Temurin 21 décompressé dans `C:\Users\<toi>\.jdks\`.
 
 ## Codes d'identité et ressources
 
@@ -139,7 +144,7 @@ affiche « Mets à jour l'application. » : il faut installer le nouvel APK.
 | **0. Préparation** | base d'API configurable, export statique, script de build, config Capacitor | ✅ fait |
 | **1. Coquille Android** | `cap add android`, bouton retour, safe areas, `100dvh` | ✅ fait |
 | **2. Finition** | icônes, splash, écran maintenu allumé, orientation, thème | ✅ fait |
-| **3. APK signé** | config de signature prête ; `gradlew assembleRelease` sur un poste avec JDK 17 + SDK 35 | reste la compilation |
+| **3. APK** | APK de test 1.1.0 compilé (JDK 21 + SDK 35) ; APK signé avec la clé de release | reste la clé de signature |
 | **4. En ligne** | Worker Cloudflare + Durable Object (`worker/`), client WebSocket | ✅ fait — reste le déploiement sur le domaine |
 
 ## Vérifications
