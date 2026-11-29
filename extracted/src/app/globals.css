@@ -44,6 +44,10 @@ html, body {
   height: 100dvh;
 }
 
+/* House / ad banner: 50 px (AdMob standard banner). The body already keeps
+   the gesture bar clear with its safe-area padding. */
+.ad-banner { height: 50px; }
+
 /*
  * Safe areas (notch, rounded corners, gesture bar). Zero on a desktop browser,
  * so the web layout is untouched; inside the Android shell the bottom menu and

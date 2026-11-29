@@ -13,6 +13,7 @@ import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
 import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
 import { getAppTally, useAdTallyFlushing } from '@/game/ads/app-tally';
+import AdBanner from '@/components/ads/AdBanner';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
 type MenuMode = 'menu' | 'solo' | 'multi';
@@ -162,7 +163,8 @@ function App() {
 
   if(!configLoaded)return <div className="h-dvh bg-slate-900 text-white p-6">Chargement…</div>;
   return (
-    <div className="app-shell w-screen overflow-hidden">
+    <div className="app-shell w-screen overflow-hidden flex flex-col">
+      <div className="app-screen relative flex-1 min-h-0 overflow-hidden">
       {saveError&&<p role="alert" className="fixed top-0 z-50 bg-red-950 text-white p-2 text-xs">{saveError}</p>}
       {(screen === 'home' || screen === 'local') && (
         <HomeScreen
@@ -210,6 +212,9 @@ function App() {
           gameState={null}
         />
       )}
+      </div>
+      {/* Portrait only: the bottom of the screen is the banner slot. */}
+      <AdBanner />
     </div>
   );
 }
