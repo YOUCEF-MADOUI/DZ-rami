@@ -59,9 +59,18 @@ si c'est rentable.
 - **Source** : packs Kenney sous licence CC0 (Casino Audio, Interface Sounds,
   Music Jingles), récupérés sur OpenGameArt. La licence est copiée avec les
   sons dans `public/sounds/LICENSE-Kenney.txt`.
-- **Choix des sons** : le propriétaire les choisit sur une page d'écoute. Les
-  fichiers retenus sont copiés dans `public/sounds/` et pèsent moins de 200 Ko
-  au total.
+- **Choix des sons** (faits par le propriétaire sur la page d'écoute :
+  `D1 · T1 · F2 · C5 · M1 · V3`), déjà copiés dans `public/sounds/`, 88 Ko
+  au total :
+
+  | Fichier | Moment | Son Kenney d'origine |
+  |---|---|---|
+  | `deal.ogg` | Distribution | Casino Audio `card-shuffle` |
+  | `draw.ogg` | Tirage | Casino Audio `card-slide-1` |
+  | `discard.ogg` | Défausse | Casino Audio `card-place-2` |
+  | `turn.ogg` | C'est ton tour | Interface Sounds `bong_001` |
+  | `round.ogg` | Nouvelle manche | Music Jingles `jingles_STEEL00` |
+  | `victory.ogg` | Victoire | Music Jingles `jingles_PIZZA06` |
 - **Format** : OGG Vorbis (lu par Android et Chrome). Une version MP3 de
   secours pour Safari peut venir plus tard si le site doit marcher sur iPhone.
 - **Lecture** : un petit module `src/game/audio/`.
