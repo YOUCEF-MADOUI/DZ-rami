@@ -61,22 +61,30 @@ cd android
 
 ### Signer l'APK
 
-```bash
-# 1) Clé (une seule fois, à sauvegarder hors du dépôt)
-keytool -genkeypair -v -keystore ~/dz-rami-release.jks -alias dz-rami \
-  -keyalg RSA -keysize 2048 -validity 10000
+1. **Clé** (une seule fois) : lance `scripts\create-android-key.cmd`. Il crée
+   `%USERPROFILE%\dz-rami-release.jks` (alias `dz-rami`) et te demande un mot
+   de passe. **Sauvegarde ce fichier et ce mot de passe** : sans eux, plus
+   aucune mise à jour possible de l'app installée.
+2. **Mots de passe** : crée `android/keystore.properties` (ignoré par git) :
 
-# 2) Variables (modèle : android-assets/keystore.example.env)
-cp android-assets/keystore.example.env android-assets/keystore.env   # puis éditer
-set -a; . ./android-assets/keystore.env; set +a
+   ```properties
+   DZ_KEYSTORE_FILE=C:/Users/<toi>/dz-rami-release.jks
+   DZ_KEY_ALIAS=dz-rami
+   DZ_KEYSTORE_PASSWORD=...
+   DZ_KEY_PASSWORD=...        # le même mot de passe
+   ```
 
-# 3) APK signé
-cd android && ./gradlew assembleRelease
-# sortie : app/build/outputs/apk/release/app-release.apk
-```
+   (Les variables d'environnement du même nom marchent aussi, par exemple en CI.)
+3. **APK signé** :
 
-Sans ces variables, `assembleRelease` produit un APK **non signé** : utile pour
-tester, impossible à distribuer. `versionCode` / `versionName` sont dans
+   ```bash
+   npm run android:sync -- --api-base https://rami.livereon.com
+   cd android && ./gradlew assembleRelease
+   # sortie : app/build/outputs/apk/release/app-release.apk
+   ```
+
+Sans clé, `assembleRelease` produit un APK **non signé** : utile pour tester,
+impossible à distribuer. `versionCode` / `versionName` sont dans
 `android/app/build.gradle` (à incrémenter à chaque version publique).
 
 ### Prérequis du poste de compilation

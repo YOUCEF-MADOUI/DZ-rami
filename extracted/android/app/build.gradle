@@ -17,21 +17,26 @@ android {
         }
     }
     /**
-     * Signature de release : les informations viennent de variables
-     * d'environnement ou de ~/.gradle/gradle.properties (jamais du dépôt).
+     * Signature de release, jamais dans le dépôt. Deux sources, au choix :
+     *  - le fichier local `android/keystore.properties` (ignoré par git) avec
+     *    DZ_KEYSTORE_FILE, DZ_KEYSTORE_PASSWORD, DZ_KEY_ALIAS, DZ_KEY_PASSWORD ;
+     *  - ou les variables d'environnement du même nom.
      *
-     *   DZ_KEYSTORE_FILE, DZ_KEYSTORE_PASSWORD, DZ_KEY_ALIAS, DZ_KEY_PASSWORD
-     *
-     * Sans keystore, `assembleDebug` et `assembleRelease` produisent un APK non
-     * signé : utile pour tester tout de suite, impossible à distribuer.
+     * Sans keystore, `assembleRelease` produit un APK non signé : utile pour
+     * tester, impossible à distribuer.
      */
+    def signing = new Properties()
+    def signingFile = rootProject.file("keystore.properties")
+    if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+    def secret = { String name -> signing.getProperty(name) ?: System.getenv(name) }
+    def hasKeystore = secret("DZ_KEYSTORE_FILE") != null
     signingConfigs {
-        if (System.getenv("DZ_KEYSTORE_FILE") != null) {
+        if (hasKeystore) {
             release {
-                storeFile file(System.getenv("DZ_KEYSTORE_FILE"))
-                storePassword System.getenv("DZ_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("DZ_KEY_ALIAS")
-                keyPassword System.getenv("DZ_KEY_PASSWORD")
+                storeFile file(secret("DZ_KEYSTORE_FILE"))
+                storePassword secret("DZ_KEYSTORE_PASSWORD")
+                keyAlias secret("DZ_KEY_ALIAS")
+                keyPassword secret("DZ_KEY_PASSWORD")
             }
         }
     }
@@ -39,7 +44,7 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (System.getenv("DZ_KEYSTORE_FILE") != null) {
+            if (hasKeystore) {
                 signingConfig signingConfigs.release
             }
         }
