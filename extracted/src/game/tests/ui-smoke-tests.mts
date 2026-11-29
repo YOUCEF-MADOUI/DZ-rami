@@ -31,6 +31,8 @@ const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const React = await import('react');
 const PageModule = await import('../../app/page');
+// The smoke test drives the menus and the table, not the ad breaks or the internet check.
+(await import('../../game/ads/MonetizationProvider')).setMonetizationDisabled(true);
 const Page = PageModule.default;
 
 let passed = 0;

@@ -28,6 +28,7 @@ import { projectPlayerView, PublicPlayer } from '@/game/core/public-view';
 import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
 import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
+import { useMonetization } from '@/game/ads/MonetizationProvider';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 
 interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; }
@@ -147,6 +148,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const [dealing,setDealing]=useState(false);
   const [animatedDealRound,setAnimatedDealRound]=useState(initialState?.roundNumber??-1);
   const { gameState, selectedCards, availableActions, actions } = useGame(initialState,initialView?.selectedCards,dealing,hotseat);
+  const { adBreak } = useMonetization();
   // Local hot-seat: the human holding the device is the current player.
   const mode: PlayMode = hotseat ? 'hotseat' : 'solo';
   const activeIndex = gameState ? activeHumanIndex(gameState, mode) : 0;
@@ -675,7 +677,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
                 <div className="border-t border-slate-600 pt-2"><p className="text-xs text-slate-400 text-center font-bold mb-1">Classement</p>{[...entries].sort((a, b) => a.score - b.score).map((p, i) => <div key={p.id} className="flex justify-between text-sm"><span className="text-slate-300">{i+1}. {p.name}</span><span className="text-amber-400 font-bold">{p.score}</span></div>)}</div>
               </>);
             })()}
-            <div className="flex gap-3">{gameState.phase !== 'game_end' && <button onClick={actions.newRound} className="btn-primary flex-1 py-2.5">Manche Suivante</button>}<button onClick={onBack} className="btn-secondary flex-1 py-2.5">Quitter</button></div>
+            <div className="flex gap-3">{gameState.phase !== 'game_end' && <button onClick={() => adBreak(actions.newRound)} className="btn-primary flex-1 py-2.5">Manche Suivante</button>}<button onClick={onBack} className="btn-secondary flex-1 py-2.5">Quitter</button></div>
           </div>
         </div>
       )}

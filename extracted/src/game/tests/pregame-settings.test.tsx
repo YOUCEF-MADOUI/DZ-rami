@@ -5,6 +5,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { DEFAULT_CONFIG } from '../core/types';
 import SettingsScreen from '@/components/SettingsScreen';
 import Page from '@/app/page';
+import { setMonetizationDisabled } from '@/game/ads/MonetizationProvider';
+
+// These tests drive the menus, not the ad breaks or the internet check.
+setMonetizationDisabled(true);
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

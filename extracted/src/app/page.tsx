@@ -11,6 +11,7 @@ import SettingsScreen from '@/components/SettingsScreen';
 import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
+import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
 type MenuMode = 'menu' | 'solo' | 'multi';
@@ -22,7 +23,13 @@ type PendingStart =
   | { kind: 'solo'; playerCount: 2 | 3 | 4 | 5; teams: boolean }
   | { kind: 'multi'; playerCount: 2 | 3 | 4 | 5; names: string[] };
 
+/** Every game mode needs the server (ads, counter): the provider guards the launches. */
 export default function Page() {
+  return <MonetizationProvider><App /></MonetizationProvider>;
+}
+
+function App() {
+  const { adBreak, whenOnline } = useMonetization();
   const [screen, setScreen] = useState<Screen>('home');
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
   const [menuMode, setMenuMode] = useState<MenuMode>('menu');
@@ -89,27 +96,31 @@ export default function Page() {
   /** Actual launch, once the rules have been confirmed. */
   const handleStartSolo = (playerCount: 2 | 3 | 4 | 5, teams=false, rules: GameConfig = config) => {
     if(savedSession && !window.confirm('Commencer une nouvelle partie remplacera la sauvegarde solo. Continuer ?'))return false;
-    setResumeSession(null);setSolo(true);setTeamMode(teams);
-    try{clearSoloSession(window.localStorage);}catch{}
-    setSavedSession(null);
-    const names = ['Vous'];
-    const aiNames = ['Amine', 'Karim', 'Yacine', 'Fatima'];
-    for (let i = 1; i < playerCount; i++) {
-      names.push(aiNames[i - 1]);
-    }
-    setPlayerNames(names);
-    setConfig({ ...rules, playerCount: teams ? 4 : playerCount });
-    setGameKey(k => k + 1);
-    setScreen('game');
+    adBreak(() => {
+      setResumeSession(null);setSolo(true);setTeamMode(teams);
+      try{clearSoloSession(window.localStorage);}catch{}
+      setSavedSession(null);
+      const names = ['Vous'];
+      const aiNames = ['Amine', 'Karim', 'Yacine', 'Fatima'];
+      for (let i = 1; i < playerCount; i++) {
+        names.push(aiNames[i - 1]);
+      }
+      setPlayerNames(names);
+      setConfig({ ...rules, playerCount: teams ? 4 : playerCount });
+      setGameKey(k => k + 1);
+      setScreen('game');
+    });
     return true;
   };
 
   const handleStartMulti = (playerCount: 2 | 3 | 4 | 5, names: string[], rules: GameConfig = config) => {
-    setResumeSession(null);setSolo(false);setTeamMode(false);
-    setPlayerNames(names);
-    setConfig({ ...rules, playerCount });
-    setGameKey(k => k + 1);
-    setScreen('game');
+    adBreak(() => {
+      setResumeSession(null);setSolo(false);setTeamMode(false);
+      setPlayerNames(names);
+      setConfig({ ...rules, playerCount });
+      setGameKey(k => k + 1);
+      setScreen('game');
+    });
   };
 
   /** "Commencer" always shows the rules of the game before it starts. */
@@ -157,8 +168,8 @@ export default function Page() {
           initialMode={screen==='local'?'multi':menuMode}
           draft={menuDraft}
           onDraftChange={setMenuDraft}
-          onOnline={()=>setScreen('online')}
-          onResume={savedSession?()=>{setResumeSession(savedSession);setPlayerNames(savedSession.state.players.map(p=>p.name));setSolo(true);setGameKey(k=>k+1);setScreen('game');}:undefined}
+          onOnline={()=>whenOnline(()=>setScreen('online'))}
+          onResume={savedSession?()=>whenOnline(()=>{setResumeSession(savedSession);setPlayerNames(savedSession.state.players.map(p=>p.name));setSolo(true);setGameKey(k=>k+1);setScreen('game');}):undefined}
           onStartSolo={(playerCount, teams) => requestStart({ kind: 'solo', playerCount, teams: Boolean(teams) })}
           onStartMulti={(playerCount, names) => requestStart({ kind: 'multi', playerCount, names })}
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}
