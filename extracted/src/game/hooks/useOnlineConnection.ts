@@ -1,9 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OnlineSnapshot } from "../online/protocol";
-import { OnlineChannel, setActiveChannel, type ChannelStatus } from "../online/channel";
-import { playerIdentity, rememberSessionToken, sessionToken } from "../online/client";
-import { wsUrl } from "../online/api-base";
+import type { ChannelStatus } from "../online/channel";
+import { getAppChannel, resetAppChannel } from "../online/app-channel";
 
 export type OnlineTransport = "websocket";
 interface ConnectionState {
@@ -53,8 +52,10 @@ export const STATUS_TEXT: Record<ChannelStatus, Omit<ConnectionState, "lastFailu
 };
 
 /**
- * Opens the WebSocket channel for the online screens. The channel reconnects
- * by itself; `reconnect()` forces a brand-new connection.
+ * Follows the app-wide WebSocket channel for the online screens. The channel
+ * reconnects by itself and stays open when the screen closes (it also proves
+ * the device is online for the other modes); `reconnect()` forces a
+ * brand-new connection.
  */
 export function useOnlineConnection(
   accept: (snapshot: OnlineSnapshot) => void,
@@ -64,35 +65,42 @@ export function useOnlineConnection(
   const [state, setState] = useState<ConnectionState>(INITIAL);
   const reconnect = useCallback(() => {
     setState({ ...INITIAL, detail: "Nouvelle tentative de connexion…" });
+    resetAppChannel();
     setAttempt((n) => n + 1);
   }, []);
+  // Callbacks in refs: a caller passing new functions each render must not
+  // resubscribe (the immediate replay below would then loop forever).
+  const acceptRef = useRef(accept);
+  const profileRef = useRef(profile);
   useEffect(() => {
-    const channel = new OnlineChannel(wsUrl(), {
-      token: sessionToken,
-      saveToken: rememberSessionToken,
-      identity: playerIdentity,
-    });
+    acceptRef.current = accept;
+    profileRef.current = profile;
+  });
+  useEffect(() => {
+    const channel = getAppChannel();
     let first = true;
-    const offSnapshot = channel.onSnapshot((snapshot) => {
-      accept(snapshot);
+    const onSnapshot = (snapshot: OnlineSnapshot) => {
+      acceptRef.current(snapshot);
       if (first) {
         first = false;
-        profile(snapshot.name);
+        profileRef.current(snapshot.name);
       }
-    });
-    const offStatus = channel.onStatus((status) => {
+    };
+    const onStatus = (status: ChannelStatus) => {
       if (status === "closed") return;
       const next = STATUS_TEXT[status];
       setState({ ...next, lastFailure: next.error });
-    });
-    setActiveChannel(channel);
-    channel.start();
+    };
+    const offSnapshot = channel.onSnapshot(onSnapshot);
+    const offStatus = channel.onStatus(onStatus);
+    // A channel opened earlier (home screen) is already welcomed: start filled.
+    onStatus(channel.currentStatus());
+    const latest = channel.lastSnapshot();
+    if (latest) onSnapshot(latest);
     return () => {
       offSnapshot();
       offStatus();
-      setActiveChannel(null);
-      channel.close();
     };
-  }, [accept, profile, attempt]);
+  }, [attempt]);
   return { ...state, reconnect };
 }

@@ -77,6 +77,7 @@ export class OnlineChannel {
   private snapshotListeners = new Set<(s: OnlineSnapshot) => void>();
   private statusListeners = new Set<(s: ChannelStatus) => void>();
   private status: ChannelStatus = "connecting";
+  private latest: OnlineSnapshot | null = null;
   private attempt = 0;
   private welcomed = false;
   private stopped = false;
@@ -134,6 +135,15 @@ export class OnlineChannel {
     this.scheduleReconnect(1006);
   }
 
+  currentStatus(): ChannelStatus {
+    return this.status;
+  }
+
+  /** Latest snapshot received, so a screen that subscribes late starts filled. */
+  lastSnapshot(): OnlineSnapshot | null {
+    return this.latest;
+  }
+
   onSnapshot(cb: (s: OnlineSnapshot) => void): () => void {
     this.snapshotListeners.add(cb);
     return () => this.snapshotListeners.delete(cb);
@@ -185,6 +195,7 @@ export class OnlineChannel {
   }
 
   private emit(snapshot: OnlineSnapshot) {
+    this.latest = snapshot;
     for (const cb of this.snapshotListeners) cb(snapshot);
   }
 
