@@ -29,6 +29,7 @@ import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winn
 import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
+import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 
 interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; }
@@ -148,7 +149,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const [dealing,setDealing]=useState(false);
   const [animatedDealRound,setAnimatedDealRound]=useState(initialState?.roundNumber??-1);
   const { gameState, selectedCards, availableActions, actions } = useGame(initialState,initialView?.selectedCards,dealing,hotseat);
-  const { adBreak } = useMonetization();
+  const { adBreak, adShowing } = useMonetization();
+  useGameSounds(gameState ? frameFromGame(gameState) : null,
+    id => !!gameState?.players.find(p => p.id === id && !p.isAI), adShowing);
   // Local hot-seat: the human holding the device is the current player.
   const mode: PlayMode = hotseat ? 'hotseat' : 'solo';
   const activeIndex = gameState ? activeHumanIndex(gameState, mode) : 0;

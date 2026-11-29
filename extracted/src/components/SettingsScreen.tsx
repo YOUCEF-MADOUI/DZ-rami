@@ -7,6 +7,7 @@ import {
   INITIAL_THRESHOLDS,
 } from "@/game/core/types";
 import GameRulesFields from "./rules/GameRulesFields";
+import { setSoundOn, soundOn } from "@/game/audio/sounds";
 
 interface Props {
   config: GameConfig;
@@ -25,6 +26,12 @@ interface Props {
 
 export default function SettingsScreen({ config, onSave, onBack, preGame }: Props) {
   const [localConfig, setLocalConfig] = useState<GameConfig>({ ...config });
+  // Sound is a device preference, saved at once (not part of the game rules).
+  const [sound, setSound] = useState(soundOn);
+  const toggleSound = () => {
+    setSoundOn(!sound);
+    setSound(!sound);
+  };
 
   const update = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => {
     setLocalConfig((prev) => ({ ...prev, [key]: value }));
@@ -59,6 +66,19 @@ export default function SettingsScreen({ config, onSave, onBack, preGame }: Prop
             </p>
           </div>
         )}
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={sound}
+          data-sound-toggle
+          className="w-full flex items-center justify-between bg-slate-800 rounded-lg p-3 text-sm"
+        >
+          <span className="text-slate-200 font-bold">Effets sonores</span>
+          <span className={sound ? "text-emerald-300 font-bold" : "text-slate-400 font-bold"}>
+            {sound ? "🔊 Son activé" : "🔇 Son coupé"}
+          </span>
+        </button>
+
         {/* Seuils */}
         <div>
           <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">

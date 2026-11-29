@@ -2,6 +2,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
+import { useGameSounds } from "@/game/audio/useGameSounds";
+import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
 import {
   getSeatOrder,
@@ -79,8 +81,9 @@ export default function OnlineGameScreen({
         }
       : game.players.find((p) => p.id === game.viewerId)!;
   const storageKey = `dz-rami:online-view:${room.id}:${game.viewerId}`;
-  const { adBreak } = useMonetization();
+  const { adBreak, adShowing } = useMonetization();
   useRoundAdBreak(room.id, game.roundNumber, adBreak);
+  useGameSounds(frameFromView(game, game.roundNumber, game.pristine), (id) => !spectator && id === game.viewerId, adShowing);
   const [view, setView] = useState<HandView>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
