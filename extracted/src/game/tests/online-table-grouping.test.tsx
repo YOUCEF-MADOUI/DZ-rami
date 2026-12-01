@@ -145,4 +145,20 @@ describe('online table grouping', () => {
       Array.from(host.querySelectorAll('[aria-label="Combinaisons publiques"] > [data-online-combo]')),
     ).toHaveLength(0);
   });
+
+  it('has a single magnifier that opens the same groups in the enlarged view', () => {
+    const room = roomWithTable();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+      root!.render(
+        <OnlineGameScreen room={room} disabled={false} send={async () => true} onBack={() => {}} onLeave={() => {}} onClaimHost={() => {}} />,
+      );
+    });
+    expect(host.querySelectorAll('[data-table-zoom-toggle]')).toHaveLength(1);
+    expect(host.querySelectorAll('.seat-zoom')).toHaveLength(0);
+    act(() => (host!.querySelector('[data-table-zoom-toggle]') as HTMLButtonElement).click());
+    expect(host.querySelectorAll('[data-table-zoom] [data-meld-group]')).toHaveLength(3);
+  });
 });

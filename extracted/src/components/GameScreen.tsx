@@ -30,6 +30,7 @@ import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
 import GameSideColumn from './GameSideColumn';
+import TableZoom, { TableZoomToggle } from './TableZoom';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 
@@ -172,7 +173,8 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   // Fault reporting: which player is being accused (null = closed menu).
   const [faultTargetId, setFaultTargetId] = useState<string | null>(null);
   // Read-only zoom on an opponent public combinations (display only, never touches the state).
-  const [zoomedPlayerId, setZoomedPlayerId] = useState<string | null>(null);
+  /** Enlarged, still playable view of every combination (single magnifier). */
+  const [tableZoom, setTableZoom] = useState(false);
   // User-defined LOCKED SETS: each is a list of card ids the player froze together
   // from a selection. A locked set moves/selects as one block; its cards (incl. a
   // joker) can't be pulled individually until the set is unlocked.
@@ -499,15 +501,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           </button>
           {dealer.id===player.id&&<span className="dealer-marker">Donneur</span>}
           <span className="text-[8px] text-slate-500">{SEAT_LABELS[seat]}{isTeamMode(config)?` · ${teamOf(player)==='team-1'?'Équipe 1':'Équipe 2'}`:''}</span>
-          {!isHuman && (
-            <button
-              onClick={() => setZoomedPlayerId(player.id)}
-              title="Agrandir les combinaisons publiques"
-              aria-label={`Agrandir les combinaisons de ${player.name}`}
-              className="seat-zoom">
-              <span aria-hidden="true">⌕</span>
-            </button>
-          )}
         </div>
         <OpponentHand count={player.handCount} name={player.name}/>
 
@@ -516,25 +509,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   };
 
   const roundResult = gameState.roundResults[gameState.roundResults.length - 1];
-  const zoomedPlayer = publicView.players.find(player => player.id === zoomedPlayerId) ?? null;
 
-  return (
-    <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
-      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} />
-      <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
-      <DiscardEffects event={publicView.lastDiscard}/>
-
-      <div className="game-table-surface arena-stage flex-1 min-h-0 relative">
-        <div
-          className="pointer-events-none absolute inset-2 rounded-2xl border-4 border-amber-900/50"
-          style={{ background: 'radial-gradient(ellipse at center, #2d7a45 0%, #1a5c2e 60%, #14472a 100%)', boxShadow: 'inset 0 0 50px rgba(0,0,0,0.4)' }}
-        />
-        {message && <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-amber-400 px-4 py-2 rounded-lg text-sm font-bold fade-in cursor-pointer" onClick={() => setMessage('')}>{message}</div>}
-
-        <div className="opponent-strip">
-          {[...opponents].sort((a,b)=>['west','north-west','north','north-east','east'].indexOf(a.seat)-['west','north-west','north','north-east','east'].indexOf(b.seat)).map(player=>renderPlayerZone(player,player.seat))}
-        </div>
-        <FittedTable>
+  /** Combinations on the table: same markup and handlers for the normal and the enlarged view. */
+  const tableContent = (<>
         <section aria-label="Combinaisons publiques sur la table" className="public-meld-table relative z-10 player-meld-zone">
           {groupTableCombinations(publicView.tableCombinations).map(group=>{
             const owner=publicView.players.find(player=>player.id===group.ownerId);
@@ -559,7 +536,28 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           <span className="w-full text-xs text-amber-200">Brouillon — à valider</span>
           {tableCombinations(draftHumanCombos).map(combo=>renderCombo(combo,canAct,false,false))}
         </section>}
-        </FittedTable>
+  </>);
+
+  return (
+    <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
+      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} />
+      <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
+      <DiscardEffects event={publicView.lastDiscard}/>
+
+      <div className="game-table-surface arena-stage flex-1 min-h-0 relative">
+        <div
+          className="pointer-events-none absolute inset-2 rounded-2xl border-4 border-amber-900/50"
+          style={{ background: 'radial-gradient(ellipse at center, #2d7a45 0%, #1a5c2e 60%, #14472a 100%)', boxShadow: 'inset 0 0 50px rgba(0,0,0,0.4)' }}
+        />
+        {message && <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-amber-400 px-4 py-2 rounded-lg text-sm font-bold fade-in cursor-pointer" onClick={() => setMessage('')}>{message}</div>}
+
+        <div className="opponent-strip">
+          {[...opponents].sort((a,b)=>['west','north-west','north','north-east','east'].indexOf(a.seat)-['west','north-west','north','north-east','east'].indexOf(b.seat)).map(player=>renderPlayerZone(player,player.seat))}
+        </div>
+        {tableZoom
+          ? <TableZoom onClose={() => setTableZoom(false)}>{tableContent}</TableZoom>
+          : <FittedTable>{tableContent}</FittedTable>}
+        <div className="corner-tools" data-corner-tools><TableZoomToggle open={tableZoom} onToggle={() => setTableZoom(z => !z)} /></div>
       </div>
 
       {pendingJoker && <div role="dialog" aria-modal="true" aria-label="Choisir la valeur du Joker" className="absolute inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
@@ -596,22 +594,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
         </div>
       )}
 
-      {/* Read-only zoom on an opponent public combinations: display only, the game state is untouched. */}
-      {zoomedPlayer && (
-        <div className="absolute inset-0 bg-black/80 z-40 flex items-center justify-center p-3" onClick={() => setZoomedPlayerId(null)}>
-          <div className="player-meld-zone bg-slate-800 rounded-2xl p-3 w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-2">
-              <h3 className="text-amber-400 font-bold">Combinaisons de {zoomedPlayer.name}</h3>
-              <button onClick={() => setZoomedPlayerId(null)} className="text-slate-400 font-bold text-lg">✕</button>
-            </div>
-            <p className="text-[10px] text-slate-400 mb-2">Aperçu lecture seule : aucun état de jeu n’est modifié.</p>
-            <div className="flex flex-wrap gap-1.5 justify-center">
-              {tableCombinations(publicView.tableCombinations.filter(combo => combo.ownerId === zoomedPlayer.id)).map(combo => <div key={combo.id} className="meld-fan meld-fan-zoom" style={{'--fan-count':combo.cards.length} as CSSProperties}>{tableCards(combo).map(card => <CardView key={card.id} card={card} groupColor={playerColor(publicView.players,combo.ownerId)} jokerAs={card.isJoker ? jokerRepresentsLabel(combo) ?? undefined : undefined} />)}</div>)}
-            </div>
-            <button onClick={() => setZoomedPlayerId(null)} className="btn-secondary w-full mt-3 py-2">Réduire</button>
-          </div>
-        </div>
-      )}
 
       {faultTargetId && (() => {
         const target = gameState.players.find(p => p.id === faultTargetId);

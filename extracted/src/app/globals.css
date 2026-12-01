@@ -671,3 +671,8 @@ body {
 @media (orientation: landscape) and (max-height: 500px) {
   .game-layout > .game-notices { grid-area: top; }
 }
+
+/* ── 1.4.0: single magnifier and enlarged table view ─────────────────────── */
+.corner-tools { position:absolute; right:10px; bottom:10px; z-index:31; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.table-zoom .public-meld-table { padding:4px; gap:12px; }
+.table-zoom .meld-fan:not(.meld-fan-zoom) { --card-small-width:clamp(64px,8vw,92px); --card-small-height:clamp(92px,11.5vw,132px); }

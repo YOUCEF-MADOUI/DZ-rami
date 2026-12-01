@@ -228,7 +228,8 @@ check('An opponent public combinations can be enlarged', Boolean(zoomButton));
 await click(zoomButton, 'zoom main');
 await flush(60);
 const zoomText = (document.body.textContent ?? '').replace(/\s+/g, ' ');
-check('The zoom overlay shows public combinations', /Combinaisons de (Amine|Karim|Yacine|Fatima)/.test(zoomText), zoomText.slice(0, 200));
+// 1.4.0: one magnifier opens every player's combinations at once.
+check('The zoom overlay shows public combinations', /Combinaisons sur la table/.test(zoomText), zoomText.slice(0, 200));
 check('The zoom overlay can be closed', /Réduire/.test(zoomText));
 await click(findByText('button', 'Réduire'), 'Réduire');
 await flush(40);
@@ -368,8 +369,8 @@ const privateFixture={...ambiguousFixture,
 };
 const beforeZoom=JSON.stringify(privateFixture);
 await mountScenario('public-zoom',privateFixture);
-await click(document.querySelector('[aria-label="Agrandir les combinaisons de Fatima"]'),'zoom Fatima public melds');
-const zoomModal=findByText('h3','Combinaisons de Fatima')?.parentElement?.parentElement;
+await click(document.querySelector('[data-table-zoom-toggle]'),'zoom Fatima public melds');
+const zoomModal=document.querySelector('[data-table-zoom] [data-meld-group="player-4"]');
 check('Fatima zoom contains exactly her three public cards',zoomModal?.querySelectorAll('.card').length===3);
 check('Fatima hidden ace is never displayed',!Array.from(zoomModal?.querySelectorAll('.card')??[]).some(c=>c.querySelector('div > span')?.textContent==='A'));
 check('Zoom is read-only',JSON.stringify(privateFixture)===beforeZoom);

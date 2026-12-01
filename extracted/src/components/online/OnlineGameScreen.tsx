@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
+import TableZoom, { TableZoomToggle } from "../TableZoom";
 import { useGameSounds } from "@/game/audio/useGameSounds";
 import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
@@ -107,6 +108,7 @@ export default function OnlineGameScreen({
   const [selected, setSelected] = useState<string[]>([]),
     [scores, setScores] = useState(false),
     [zoom, setZoom] = useState<Combination[] | null>(null),
+    [tableZoom, setTableZoom] = useState(false),
     [inspect, setInspect] = useState(false),
     [baseInspect, setBaseInspect] = useState(false),
     [report, setReport] = useState(""),
@@ -257,16 +259,6 @@ export default function OnlineGameScreen({
         ))}
       </div>
       <div className="flex gap-1">
-        <button
-          className="text-xs text-sky-200"
-          aria-label="Agrandir la combinaison"
-          onClick={(e) => {
-            e.stopPropagation();
-            setZoom([combo]);
-          }}
-        >
-          ⌕
-        </button>
         {!large && actions?.returnableCarreIds.includes(combo.id) && (
           <button
             className="text-xs text-amber-200"
@@ -301,6 +293,51 @@ export default function OnlineGameScreen({
   )?.name;
   const seatOrder = getSeatOrder(game.players.length),
     viewerSeat = seatOrder.indexOf(viewer.seat);
+  /** Same markup and handlers for the normal table and the enlarged view. */
+  const tableContent = (
+    <>
+          <section
+            aria-label="Combinaisons publiques"
+            className="public-meld-table player-meld-zone"
+          >
+            {groupTableCombinations(game.tableCombinations).map((group) => {
+              const owner = game.players.find((p) => p.id === group.ownerId);
+              const color = playerColor(game.players, group.ownerId);
+              const team =
+                owner && isTeamMode(game.config)
+                  ? TEAM_NAMES[teamOf(owner)].split(" · ")[0]
+                  : null;
+              return (
+                <div
+                  key={group.ownerId}
+                  className="meld-group"
+                  data-meld-group={group.ownerId}
+                  style={{ "--owner-color": color } as CSSProperties}
+                >
+                  <div className="meld-group-heading">
+                    <span className="player-color-dot" style={{ background: color }} />
+                    <span className="meld-group-name">{owner?.name ?? "Joueur"}</span>
+                    {team && <span className="meld-group-team">{team}</span>}
+                  </div>
+                  <div className="meld-group-melds">
+                    {group.combos.map((c) => comboView(c))}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+          {game.myDraft.length > 0 && (
+            <section
+              className="public-meld-table border border-dashed border-amber-400"
+              aria-label="Votre brouillon privé"
+            >
+              <span>Brouillon — à valider</span>
+              {tableCombinations(game.myDraft).map((c) => comboView(c))}
+            </section>
+          )}
+    </>
+  );
+
   return (
     <div
       data-game-root
@@ -435,66 +472,20 @@ export default function OnlineGameScreen({
                         ? "En ligne"
                         : "Absent · siège réservé"}
                     </span>
-                    <button
-                      className="seat-zoom"
-                      aria-label={`Combinaisons publiques de ${p.name}`}
-                      onClick={() =>
-                        setZoom(
-                          game.tableCombinations.filter(
-                            (c) => c.ownerId === p.id,
-                          ),
-                        )
-                      }
-                    >
-                      ⌕
-                    </button>
                   </div>
                   <OpponentHand count={p.handCount} name={p.name} />
                 </section>
               );
             })}
         </div>
-        <FittedTable>
-          <section
-            aria-label="Combinaisons publiques"
-            className="public-meld-table player-meld-zone"
-          >
-            {groupTableCombinations(game.tableCombinations).map((group) => {
-              const owner = game.players.find((p) => p.id === group.ownerId);
-              const color = playerColor(game.players, group.ownerId);
-              const team =
-                owner && isTeamMode(game.config)
-                  ? TEAM_NAMES[teamOf(owner)].split(" · ")[0]
-                  : null;
-              return (
-                <div
-                  key={group.ownerId}
-                  className="meld-group"
-                  data-meld-group={group.ownerId}
-                  style={{ "--owner-color": color } as CSSProperties}
-                >
-                  <div className="meld-group-heading">
-                    <span className="player-color-dot" style={{ background: color }} />
-                    <span className="meld-group-name">{owner?.name ?? "Joueur"}</span>
-                    {team && <span className="meld-group-team">{team}</span>}
-                  </div>
-                  <div className="meld-group-melds">
-                    {group.combos.map((c) => comboView(c))}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-          {game.myDraft.length > 0 && (
-            <section
-              className="public-meld-table border border-dashed border-amber-400"
-              aria-label="Votre brouillon privé"
-            >
-              <span>Brouillon — à valider</span>
-              {tableCombinations(game.myDraft).map((c) => comboView(c))}
-            </section>
-          )}
-        </FittedTable>
+        {tableZoom ? (
+          <TableZoom onClose={() => setTableZoom(false)}>{tableContent}</TableZoom>
+        ) : (
+          <FittedTable>{tableContent}</FittedTable>
+        )}
+        <div className="corner-tools" data-corner-tools>
+          <TableZoomToggle open={tableZoom} onToggle={() => setTableZoom((z) => !z)} />
+        </div>
       </div>
       {/* Identical to the local screen: the discard dock sits above the hand. */}
       <div
