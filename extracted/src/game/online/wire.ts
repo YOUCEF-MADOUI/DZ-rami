@@ -23,4 +23,6 @@ export type ServerMessage =
   | { t: "res"; id: string; ok: true; snapshot: OnlineSnapshot; message: string }
   | { t: "res"; id: string; ok: false; status: number; code: string; error: string }
   | { t: "snap"; snapshot: OnlineSnapshot }
+  /** Voice signalling relayed from another player of the same table. */
+  | { t: "rtc"; from: string; data: unknown }
   | { t: "fatal"; code: FatalCode; error: string };

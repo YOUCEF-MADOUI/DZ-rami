@@ -46,10 +46,10 @@ function room(s: FakeSocket) {
   const m = [...s.sent].reverse().find((x) => "snapshot" in x) as { snapshot: { room: { revision: number; id: string } | null } };
   return m.snapshot.room!;
 }
-function startedTable() {
+function startedTable(tableName = "T1") {
   const a = connect(),
     b = connect();
-  req(a, { command: "create", name: "Ali", tableName: "T1", private: false, config: { ...DEFAULT_CONFIG, playerCount: 2 } });
+  req(a, { command: "create", name: "Ali", tableName, private: false, config: { ...DEFAULT_CONFIG, playerCount: 2 } });
   req(b, { command: "join", name: "Bob", tableId: room(a).id });
   req(a, { command: "ready", ready: true, revision: room(a).revision });
   req(b, { command: "ready", ready: true, revision: room(b).revision });
@@ -265,6 +265,51 @@ describe("OnlineHub", () => {
     const a = connect();
     expect(req(a, { command: "ads", platform: "web", banner: 1, interstitial: 0 }).ok).toBe(true);
     expect(req(a, { command: "ads", platform: "web", banner: 1, interstitial: 0 })).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("rtc reaches only the target player at the same table, without changing the serial", () => {
+    const { a, b } = startedTable();
+    const other = startedTable("T2");
+    const aId = (room(a) as unknown as { viewerId: string }).viewerId;
+    const bId = (room(b) as unknown as { viewerId: string }).viewerId;
+    const before = service.serial;
+    const bCount = b.sent.length, cCount = other.a.sent.length + other.b.sent.length;
+    const res = req(a, { command: "rtc", to: bId, data: { sdp: "offer" } });
+    expect(res.ok).toBe(true);
+    expect(service.serial).toBe(before);
+    const got = b.sent.slice(bCount).find((m) => m.t === "rtc") as unknown as { from: string; data: unknown };
+    expect(got).toEqual({ t: "rtc", from: aId, data: { sdp: "offer" } });
+    expect(other.a.sent.length + other.b.sent.length).toBe(cCount);
+  });
+
+  it("rtc to myself or to another table is refused", () => {
+    const { a } = startedTable();
+    const other = startedTable("T2");
+    const aId = (room(a) as unknown as { viewerId: string }).viewerId;
+    const foreign = (room(other.a) as unknown as { viewerId: string }).viewerId;
+    expect(req(a, { command: "rtc", to: aId, data: {} })).toMatchObject({ ok: false, status: 403 });
+    time += 1;
+    const elsewhere = req(a, { command: "rtc", to: "player-9", data: {} });
+    expect(elsewhere).toMatchObject({ ok: false, status: 403 });
+    expect(foreign).toBeTruthy();
+  });
+
+  it("rtc needs a seat at a table", () => {
+    const lone = connect();
+    expect(req(lone, { command: "rtc", to: "player-1", data: {} })).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("rtc is rate limited to 120 per minute", () => {
+    const { a, b } = startedTable();
+    const bId = (room(b) as unknown as { viewerId: string }).viewerId;
+    for (let i = 0; i < 120; i++) expect(req(a, { command: "rtc", to: bId, data: { i } }).ok).toBe(true);
+    expect(req(a, { command: "rtc", to: bId, data: {} })).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("rtc data over 8 KB is refused", () => {
+    const { a, b } = startedTable();
+    const bId = (room(b) as unknown as { viewerId: string }).viewerId;
+    expect(req(a, { command: "rtc", to: bId, data: { sdp: "x".repeat(9000) } })).toMatchObject({ ok: false, status: 400 });
   });
 
   it("heartbeat answers with a fresh snapshot", () => {

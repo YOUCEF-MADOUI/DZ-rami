@@ -9,6 +9,9 @@ export interface Env {
   ASSETS: Fetcher;
   PUBLIC_HOST: string;
   DEV_ORIGINS: string;
+  /** Cloudflare Realtime TURN key (secrets set by the owner with `wrangler secret put`). */
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
 
 /** Origins allowed to open the WebSocket. */
@@ -45,6 +48,20 @@ export default {
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
     if (url.pathname === "/version.json") return versionManifest(request, env);
+    if (url.pathname === "/api/turn") {
+      // The app (https://localhost) sends an Authorization header: answer the preflight.
+      if (request.method === "OPTIONS")
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET",
+            "Access-Control-Allow-Headers": "Authorization",
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
+    }
     if (url.pathname === "/api/stats") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     return env.ASSETS.fetch(request);
   },

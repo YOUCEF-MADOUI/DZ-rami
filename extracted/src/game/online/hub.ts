@@ -34,6 +34,9 @@ const NEW_SESSIONS_PER_IP = 30;
 const SATURATED_TEXT = "Serveur saturé, réessaie plus tard.";
 /** Ad reports accepted per minute for the whole server (one per device every 5 min: ~600 devices). */
 const ADS_PER_MINUTE = 120;
+/** Voice signalling messages per session per minute, and their maximum size. */
+const RTC_PER_MINUTE = 120;
+const MAX_RTC_BYTES = 8192;
 const encoder = new TextEncoder();
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -121,6 +124,22 @@ export class OnlineHub {
       if (body.command === "heartbeat") {
         this.service.rate(`heartbeat:${token}`, 60);
         this.service.touch(token);
+        reply = { snapshot: this.service.snapshot(token), message: "" };
+      } else if (body.command === "rtc") {
+        // Voice signalling: relayed to one player of the same table only;
+        // nothing stored, the serial never changes.
+        this.service.rate(`rtc:${token}`, RTC_PER_MINUTE);
+        const seat = this.service.seatOf(token);
+        const to = typeof body.to === "string" ? body.to : "";
+        if (!seat || to === seat.playerId || !seat.players.includes(to))
+          throw new OnlineError("Voix réservée aux joueurs de la même table.", 403);
+        if (JSON.stringify(body.data ?? null).length > MAX_RTC_BYTES) throw new OnlineError("Message vocal trop volumineux.", 400);
+        for (const other of this.sockets()) {
+          if (!other.token || other === socket) continue;
+          const target = this.service.seatOf(other.token);
+          if (target && target.roomId === seat.roomId && target.playerId === to)
+            this.send(other, { t: "rtc", from: seat.playerId, data: body.data ?? null });
+        }
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else if (body.command === "ads") {
         // Ad counter: outside the game rules, never changes the serial.

@@ -118,6 +118,33 @@ describe("worker", () => {
     expect(day?.android).toEqual({ banner: 4, interstitial: 2, devices: 1, adblock: 1 });
   });
 
+  it("/api/turn refuses a session that is not seated at a started table", async () => {
+    const lone = await Client.open();
+    const res = await SELF.fetch("https://rami.example.com/api/turn", { headers: { Authorization: `Bearer ${lone.token()}`, Origin: "https://localhost" } });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    const none = await SELF.fetch("https://rami.example.com/api/turn");
+    expect(none.status).toBe(401);
+  });
+
+  it("/api/turn answers the CORS preflight of the app", async () => {
+    const res = await SELF.fetch("https://rami.example.com/api/turn", {
+      method: "OPTIONS",
+      headers: { Origin: "https://localhost", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization" },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect((res.headers.get("Access-Control-Allow-Headers") ?? "").toLowerCase()).toContain("authorization");
+  });
+
+  it("/api/turn gives STUN only when no TURN key is configured", async () => {
+    const { a } = await startedTable();
+    const res = await SELF.fetch("https://rami.example.com/api/turn", { headers: { Authorization: `Bearer ${a.token()}` } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
+  });
+
   it("refuses a foreign origin", async () => {
     const res = await SELF.fetch("https://rami.example.com/ws", {
       headers: { Upgrade: "websocket", Origin: "https://evil.example" },

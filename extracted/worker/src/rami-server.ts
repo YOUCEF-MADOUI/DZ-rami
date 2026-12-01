@@ -64,6 +64,34 @@ export class RamiServer extends DurableObject<Env> {
     return Response.json({ days }, { headers: { "Cache-Control": "no-store" } });
   }
 
+  /**
+   * ICE servers for voice, only for a player seated at a started online table.
+   * Without a TURN key, STUN only (direct connections). TURN credentials are
+   * short-lived (1 h) and come from Cloudflare Realtime.
+   */
+  private async turn(request: Request): Promise<Response> {
+    const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+    const auth = request.headers.get("Authorization") ?? "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const seat = token ? this.service.seatOf(token) : null;
+    if (!seat || !seat.started) return Response.json({ error: "Voix réservée aux joueurs d'une table en ligne." }, { status: 401, headers });
+    const stun = [{ urls: "stun:stun.cloudflare.com:3478" }];
+    if (!this.env.TURN_KEY_ID || !this.env.TURN_KEY_API_TOKEN) return Response.json({ iceServers: stun }, { headers });
+    try {
+      const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${this.env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.env.TURN_KEY_API_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ttl: 3600 }),
+      });
+      if (!res.ok) throw new Error(`TURN ${res.status}`);
+      const body = (await res.json()) as { iceServers?: unknown };
+      const servers = Array.isArray(body.iceServers) ? body.iceServers : body.iceServers ? [body.iceServers] : [];
+      return Response.json({ iceServers: [...stun, ...servers] }, { headers });
+    } catch {
+      return Response.json({ iceServers: stun }, { headers });
+    }
+  }
+
   private wrap(ws: WebSocket): HubSocket {
     let wrapper = this.wrappers.get(ws);
     if (wrapper) return wrapper;
@@ -100,6 +128,7 @@ export class RamiServer extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     if (new URL(request.url).pathname === "/api/stats") return this.stats();
+    if (new URL(request.url).pathname === "/api/turn") return this.turn(request);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     // Address of the client, for the per-address new-session limit.

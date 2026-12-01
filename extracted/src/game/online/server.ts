@@ -300,6 +300,24 @@ export class OnlineService {
       fail("Session expirée. Rechargez le menu.", 401);
     return { key, session };
   }
+  /**
+   * Read-only: the seat of this session at an online table (voice signalling).
+   * Spectators and players who left have no seat. Never changes the store.
+   */
+  seatOf(token: string): { roomId: string; playerId: string; started: boolean; players: string[] } | null {
+    const key = sessionKey(token),
+      session = this.data.sessions[key];
+    if (!session || session.expires < this.now() || !session.roomId) return null;
+    const room = this.data.rooms[session.roomId];
+    const member = room?.members.find((m) => m.session === key && !m.left);
+    if (!room || !member) return null;
+    return {
+      roomId: room.id,
+      playerId: `player-${member.slot}`,
+      started: !!room.state,
+      players: room.members.filter((m) => !m.left).map((m) => `player-${m.slot}`),
+    };
+  }
   stream(token: string) {
     const { key } = this.auth(token);
     const count = this.streams.get(key) ?? 0;
