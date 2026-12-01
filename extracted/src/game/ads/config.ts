@@ -1,3 +1,5 @@
+import { isNativeApp } from "../native/platform";
+
 /** Which ad network fills the slots. Only "house" (own promotion) exists today. */
 export type AdsMode = "house" | "admob" | "adsense";
 
@@ -12,7 +14,7 @@ export const INTERSTITIAL_DELAY_MS = 5000;
 export type AdPlatform = "android" | "web";
 
 export function adPlatform(): AdPlatform {
-  return typeof window !== "undefined" && "Capacitor" in window ? "android" : "web";
+  return isNativeApp() ? "android" : "web";
 }
 
 /** House promotion shown in the ad slots. */

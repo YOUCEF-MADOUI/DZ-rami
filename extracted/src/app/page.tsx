@@ -14,6 +14,7 @@ import { backTarget, installAndroidBackButton } from '@/game/native/android-back
 import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
 import { getAppTally, useAdTallyFlushing, useAppAdblockProbe } from '@/game/ads/app-tally';
 import AdBanner from '@/components/ads/AdBanner';
+import UpdateGate from '@/components/UpdateGate';
 import { installSoundUnlock } from '@/game/audio/sounds';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
@@ -31,7 +32,7 @@ export default function Page() {
   useAdTallyFlushing();
   useAppAdblockProbe();
   useEffect(() => installSoundUnlock(), []);
-  return <MonetizationProvider tally={getAppTally()}><App /></MonetizationProvider>;
+  return <UpdateGate><MonetizationProvider tally={getAppTally()}><App /></MonetizationProvider></UpdateGate>;
 }
 
 function App() {
