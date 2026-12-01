@@ -1,0 +1,2 @@
+# Scripts with a shebang must keep LF endings (vitest cannot import them with CRLF).
+*.mjs text eol=lf
