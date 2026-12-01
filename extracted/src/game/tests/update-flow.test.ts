@@ -1,6 +1,6 @@
 // Mandatory update flow: check, download, permission, installer.
 import { describe, it, expect, vi } from 'vitest';
-import { UpdateFlow, type UpdateState } from '../update/flow';
+import { UpdateFlow, parseBuild, type UpdateState } from '../update/flow';
 import type { ApkUpdaterPlugin } from '../update/updater';
 import type { UpdateManifest } from '../update/manifest';
 
@@ -107,5 +107,22 @@ describe('UpdateFlow', () => {
     await t.flow.start();
     await t.flow.resumed();
     expect(t.last()).toEqual({ step: 'ok' });
+  });
+});
+
+
+describe('parseBuild (version of the installed app)', () => {
+  it('reads a positive integer build number', () => {
+    expect(parseBuild('4')).toBe(4);
+    expect(parseBuild(4)).toBe(4);
+  });
+  it.each(['', 'abc', '0', '-1', '4.2', undefined, null])('refuses %s instead of using 0', (raw) => {
+    expect(() => parseBuild(raw)).toThrow();
+  });
+  it('an unreadable installed version lets the player in', async () => {
+    const states: UpdateState[] = [];
+    const flow = new UpdateFlow({ localCode: async () => parseBuild('oops'), fetchManifest: async () => M, updater: fakeUpdater() }, s => states.push(s));
+    await flow.start();
+    expect(states[states.length - 1]).toEqual({ step: 'ok' });
   });
 });

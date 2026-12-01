@@ -90,6 +90,21 @@ describe("worker", () => {
     expect(await health.text()).toBe("ok");
   });
 
+  it("serves version.json to the app's origin (CORS) and never from cache", async () => {
+    const res = await SELF.fetch("https://rami.example.com/version.json", { headers: { Origin: "https://localhost" } });
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    // Present: the JSON manifest. Absent (between releases): a 404, never the
+    // SPA page that would make the app fail open silently.
+    if (res.status === 200) {
+      expect(res.headers.get("Content-Type")).toContain("json");
+      expect(((await res.json()) as { versionCode: number }).versionCode).toBeGreaterThan(0);
+    } else {
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain("<html");
+    }
+  });
+
   it("stores an ads report and serves it on /api/stats", async () => {
     const a = await Client.open();
     const res = await a.req({ command: "ads", platform: "android", banner: 4, interstitial: 2, adblock: true });

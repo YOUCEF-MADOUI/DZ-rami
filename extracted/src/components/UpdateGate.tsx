@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isNativeApp } from '@/game/native/platform';
 import { fetchManifest } from '@/game/update/manifest';
-import { UpdateFlow, type UpdateState } from '@/game/update/flow';
+import { UpdateFlow, parseBuild, type UpdateState } from '@/game/update/flow';
 
 type FlowFactory = (onChange: (state: UpdateState) => void) => UpdateFlow;
 
@@ -15,7 +15,7 @@ async function defaultFlow(onChange: (state: UpdateState) => void): Promise<Upda
   const [{ App }, { ApkUpdater }] = await Promise.all([import('@capacitor/app'), import('@/game/update/updater')]);
   return new UpdateFlow(
     {
-      localCode: async () => Number((await App.getInfo()).build) || 0,
+      localCode: async () => parseBuild((await App.getInfo()).build),
       fetchManifest: () => fetchManifest((input, init) => globalThis.fetch(input, init)),
       updater: ApkUpdater,
     },

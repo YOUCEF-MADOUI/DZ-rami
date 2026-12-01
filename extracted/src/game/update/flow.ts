@@ -18,6 +18,17 @@ export type UpdateState =
 export const CORRUPT_MESSAGE = "Le fichier téléchargé est abîmé. Réessaie.";
 export const NETWORK_MESSAGE = "Téléchargement interrompu. Vérifie ta connexion puis réessaie.";
 
+/**
+ * versionCode of the installed app (Capacitor `App.getInfo().build`).
+ * Throws when unreadable: the flow then lets the player in, instead of
+ * treating it as 0 (which would force a reinstall at every launch).
+ */
+export function parseBuild(build: unknown): number {
+  const text = typeof build === "number" ? String(build) : typeof build === "string" ? build.trim() : "";
+  if (!/^[1-9]\d*$/.test(text)) throw new Error(`Version installée illisible : ${String(build)}`);
+  return Number(text);
+}
+
 export interface UpdateDeps {
   localCode(): Promise<number>;
   fetchManifest(): Promise<UpdateManifest | null>;

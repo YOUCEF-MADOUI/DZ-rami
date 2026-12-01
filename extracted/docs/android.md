@@ -118,9 +118,10 @@ laisse jouer. Module natif : `android/app/src/main/java/dz/rami/app/ApkUpdaterPl
 2. `npm run android:sync -- --api-base https://rami.livereon.com`, puis
    `cd android && gradlew.bat assembleRelease`, et copier l'APK signé vers
    `D:\Code\DZ-RAMI\apk\dz-rami.apk` (dossier `apk` à côté de `extracted`).
-3. `npm run release:manifest` : écrit `public/version.json` (lien vers la
-   release `v<versionName>` + SHA-256 de l'APK).
-4. Publier la release GitHub `v<versionName>` avec `dz-rami.apk`.
+3. Publier la release GitHub `v<versionName>` avec `dz-rami.apk`.
+4. `npm run release:manifest` : télécharge l'APK publié, vérifie qu'il est
+   identique à l'APK local (SHA-256), puis écrit `public/version.json`. Il
+   refuse d'écrire si la release n'est pas en ligne ou diffère.
 5. Seulement ensuite : `npm run build && npm run worker:deploy`.
 
 Le site ne doit jamais annoncer une version dont l'APK n'est pas encore publié.

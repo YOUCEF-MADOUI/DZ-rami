@@ -20,6 +20,19 @@ export function allowedOrigins(env: Pick<Env, "PUBLIC_HOST" | "DEV_ORIGINS">): S
   return origins;
 }
 
+/**
+ * Update manifest read by the Android app at each launch. The app runs at
+ * https://localhost, so the response needs CORS; never cached, and never the
+ * SPA fallback page if the file is missing (the app would then fail open).
+ */
+async function versionManifest(request: Request, env: Env): Promise<Response> {
+  const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  const asset = await env.ASSETS.fetch(request);
+  const isJson = asset.ok && (asset.headers.get("Content-Type") ?? "").includes("json");
+  if (!isJson) return new Response("Introuvable", { status: 404, headers });
+  return new Response(asset.body, { status: 200, headers: { ...headers, "Content-Type": "application/json; charset=utf-8" } });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -31,6 +44,7 @@ export default {
       if (!allowedOrigins(env).has(origin)) return new Response("Origine refusée.", { status: 403 });
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
+    if (url.pathname === "/version.json") return versionManifest(request, env);
     if (url.pathname === "/api/stats") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     return env.ASSETS.fetch(request);
   },
