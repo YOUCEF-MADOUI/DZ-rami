@@ -90,6 +90,10 @@ check("Module ApkUpdater déclaré dans MainActivity", activity.includes("regist
 check("Mise à jour vérifiée par SHA-256", updater.includes("SHA-256") && updater.includes("corrupt"));
 check("Installateur ouvert via le FileProvider", updater.includes(".fileprovider") && updater.includes("application/vnd.android.package-archive"));
 
+/* --- Voix en ligne (1.4.0) --------------------------------------------------- */
+check("Permission micro pour la voix", manifest.includes("android.permission.RECORD_AUDIO") && manifest.includes("android.permission.MODIFY_AUDIO_SETTINGS"));
+check("Pas de permission caméra", !manifest.includes("android.permission.CAMERA"));
+
 const lines = [...checks.map(label => `✅ ${label}`), ...problems.map(label => `❌ ${label}`)];
 console.log(lines.join("\n"));
 console.log(`\nAndroid : ${checks.length} contrôles réussis, ${problems.length} échec(s).`);

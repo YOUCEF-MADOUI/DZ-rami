@@ -245,3 +245,21 @@ describe("connection texts", () => {
     expect(STATUS_TEXT.replaced.connected).toBe(false);
   });
 });
+
+describe("voice signalling over the channel", () => {
+  it("delivers rtc messages to listeners and sends rtc requests", () => {
+    make();
+    welcome();
+    const got: [string, unknown][] = [];
+    const off = channel.onRtc((from, data) => got.push([from, data]));
+    latest().receive({ t: "rtc", from: "player-2", data: { sdp: { type: "offer", sdp: "x" } } });
+    expect(got).toEqual([["player-2", { sdp: { type: "offer", sdp: "x" } }]]);
+    off();
+    latest().receive({ t: "rtc", from: "player-2", data: {} });
+    expect(got).toHaveLength(1);
+    channel.sendRtc("player-2", { candidate: { candidate: "c" } });
+    const sent = latest().reqs().at(-1)!;
+    expect(sent.body).toMatchObject({ command: "rtc", to: "player-2", data: { candidate: { candidate: "c" } } });
+  });
+});
+

@@ -4,6 +4,8 @@ import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
+import VoiceControls from "../VoiceControls";
+import { useVoice } from "@/game/voice/useVoice";
 import { useGameSounds } from "@/game/audio/useGameSounds";
 import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
@@ -85,6 +87,14 @@ export default function OnlineGameScreen({
   const storageKey = `dz-rami:online-view:${room.id}:${game.viewerId}`;
   const { adBreak, adShowing } = useMonetization();
   useRoundAdBreak(room.id, game.roundNumber, adBreak);
+  // Voice: the players seated at this table and connected, self excluded.
+  const voicePeers = spectator
+    ? []
+    : room.members.filter((m) => m.connected && m.playerId !== room.viewerId).map((m) => m.playerId);
+  const voice = useVoice(!spectator, spectator ? "" : room.viewerId, voicePeers);
+  const voiceUnavailable = voicePeers
+    .filter((id) => voice?.state(id) === "unavailable")
+    .map((id) => game.players.find((p) => p.id === id)?.name ?? "un joueur");
   useGameSounds(frameFromView(game, game.roundNumber, game.pristine), (id) => !spectator && id === game.viewerId, adShowing);
   const [view, setView] = useState<HandView>(() => {
     try {
@@ -465,6 +475,7 @@ export default function OnlineGameScreen({
                       onClick={() => setReport(p.id)}
                     >
                       {p.name} ({p.handCount}){" "}
+                      {voice?.speaking(p.id) && <span data-voice-speaking aria-label="parle">🔊</span>}
                       {p.status === "opened" ? "✓" : ""}
                     </button>
                     <span className="text-[9px]">
@@ -485,6 +496,7 @@ export default function OnlineGameScreen({
         )}
         <div className="corner-tools" data-corner-tools>
           <TableZoomToggle open={tableZoom} onToggle={() => setTableZoom((z) => !z)} />
+          {voice && <VoiceControls mesh={voice} unavailable={voiceUnavailable} />}
         </div>
       </div>
       {/* Identical to the local screen: the discard dock sits above the hand. */}

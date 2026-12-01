@@ -75,6 +75,7 @@ export class OnlineChannel {
   private socket: WebSocket | null = null;
   private pending = new Map<string, Pending>();
   private snapshotListeners = new Set<(s: OnlineSnapshot) => void>();
+  private rtcListeners = new Set<(from: string, data: unknown) => void>();
   private statusListeners = new Set<(s: ChannelStatus) => void>();
   private status: ChannelStatus = "connecting";
   private latest: OnlineSnapshot | null = null;
@@ -142,6 +143,17 @@ export class OnlineChannel {
   /** Latest snapshot received, so a screen that subscribes late starts filled. */
   lastSnapshot(): OnlineSnapshot | null {
     return this.latest;
+  }
+
+  /** Voice signalling relayed by the server from a player of the same table. */
+  onRtc(cb: (from: string, data: unknown) => void): () => void {
+    this.rtcListeners.add(cb);
+    return () => this.rtcListeners.delete(cb);
+  }
+
+  /** Sends voice signalling to one player of the same table (never stored). */
+  sendRtc(to: string, data: unknown): void {
+    this.request({ command: "rtc", to, data }).catch(() => {});
   }
 
   onSnapshot(cb: (s: OnlineSnapshot) => void): () => void {
@@ -280,6 +292,8 @@ export class OnlineChannel {
       } else {
         p.reject(new OnlineRequestError(message.error, message.status, "WS", "/ws", message.code));
       }
+    } else if (message.t === "rtc") {
+      for (const cb of this.rtcListeners) cb(message.from, message.data);
     } else if (message.t === "snap") {
       this.emit(message.snapshot);
     } else if (message.t === "fatal") {
