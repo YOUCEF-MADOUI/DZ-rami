@@ -4,8 +4,14 @@
  * or through Cloudflare's TURN relay when a direct link is impossible; the
  * game server only relays the short signalling messages (`rtc` command).
  *
- * The smaller playerId always makes the offer, so two players joining at the
- * same moment still end up with a single connection.
+ * Self-healing (a phone goes to background, "Réessayer", a player comes back):
+ *  - every mesh has a random nonce sent with each signal, so a rebuilt peer
+ *    is recognised and stale signals of an old connection are ignored;
+ *  - the smaller playerId always makes the offer; the other side announces
+ *    itself with `hello`, which makes the offerer start a fresh connection;
+ *  - an offer is authoritative: it replaces any older connection;
+ *  - ICE candidates that arrive early are queued until they can be applied;
+ *  - a failed connection is retried with a growing delay.
  */
 export type PeerState = "connecting" | "connected" | "unavailable";
 
@@ -27,20 +33,39 @@ interface Peer {
   timer: ReturnType<typeof setTimeout>;
   speaking: boolean;
   poll?: ReturnType<typeof setInterval>;
+  /** Candidates received before the remote description was set. */
+  queue: RTCIceCandidateInit[];
 }
 
-/** No link after this delay: the voice is unavailable with that player. */
+/** No link after this delay: the voice is unavailable with that player (then retried). */
 export const CONNECT_TIMEOUT_MS = 20_000;
+/** Retry delays after a failure: 5 s, 10 s, 20 s, then every 60 s. */
+const RETRY_MS = [5_000, 10_000, 20_000, 60_000];
 export const MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   video: false,
 };
 
-type Signal = { sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+type Signal = { n?: string; hello?: boolean; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+
+function randomNonce(): string {
+  try {
+    return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return Math.random().toString(36).slice(2, 14);
+  }
+}
 
 export class VoiceMesh {
   private peers = new Map<string, Peer>();
+  private opening = new Map<string, Promise<Peer | null>>();
   private wanted = new Set<string>();
+  /** Last nonce seen from each player: a new one means that player rebuilt its voice. */
+  private remote = new Map<string, string>();
+  /** Candidates received before the connection to that player exists. */
+  private early = new Map<string, RTCIceCandidateInit[]>();
+  private retries = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>();
+  private nonce = randomNonce();
   private mic: MediaStream | null = null;
   private ice: Promise<RTCIceServer[]> | null = null;
   private muted = false;
@@ -53,21 +78,43 @@ export class VoiceMesh {
     return this.ice;
   }
 
+  private signal(to: string, data: Omit<Signal, "n">) {
+    this.deps.send(to, { ...data, n: this.nonce });
+  }
+
+  private offerer(id: string) {
+    return this.deps.selfId < id;
+  }
+
   /** The players seated and connected at the table, self excluded. */
   setPeers(ids: string[]): void {
     if (this.closed) return;
     this.wanted = new Set(ids.filter((id) => id !== this.deps.selfId));
-    for (const id of [...this.peers.keys()]) if (!this.wanted.has(id)) this.drop(id);
-    for (const id of this.wanted) if (!this.peers.has(id)) void this.open(id);
+    for (const id of [...this.peers.keys()]) if (!this.wanted.has(id)) this.drop(id, true);
+    for (const id of this.wanted) if (!this.peers.has(id) && !this.opening.has(id)) void this.start(id);
   }
 
-  private async open(id: string): Promise<Peer | null> {
+  /** New connection: the offerer offers, the answerer says hello so the offerer (re)starts. */
+  private async start(id: string) {
+    const peer = await this.open(id);
+    if (!peer) return;
+    if (this.offerer(id)) await this.offer(id, peer);
+    else this.signal(id, { hello: true });
+  }
+
+  private open(id: string): Promise<Peer | null> {
     const existing = this.peers.get(id);
-    if (existing) return existing;
+    if (existing) return Promise.resolve(existing);
+    const pending = this.opening.get(id);
+    if (pending) return pending;
+    const created = this.create(id).finally(() => this.opening.delete(id));
+    this.opening.set(id, created);
+    return created;
+  }
+
+  private async create(id: string): Promise<Peer | null> {
     const iceServers = await this.servers();
     if (this.closed || !this.wanted.has(id)) return null;
-    const again = this.peers.get(id);
-    if (again) return again;
     const pc = this.deps.createPeer({ iceServers });
     const transceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
     const peer: Peer = {
@@ -77,12 +124,15 @@ export class VoiceMesh {
       audio: null,
       timer: setTimeout(() => this.setState(id, "unavailable"), CONNECT_TIMEOUT_MS),
       speaking: false,
+      queue: this.early.get(id) ?? [],
     };
+    this.early.delete(id);
     this.peers.set(id, peer);
     const micTrack = this.mic?.getAudioTracks()[0];
     if (micTrack && peer.sender) void peer.sender.replaceTrack(micTrack);
     pc.onicecandidate = (e) => {
-      if (e.candidate) this.deps.send(id, { candidate: typeof e.candidate.toJSON === "function" ? e.candidate.toJSON() : e.candidate });
+      if (this.peers.get(id) !== peer || !e.candidate) return;
+      this.signal(id, { candidate: typeof e.candidate.toJSON === "function" ? e.candidate.toJSON() : e.candidate });
     };
     pc.ontrack = (e) => {
       const audio = peer.audio ?? (this.deps.createAudio ? this.deps.createAudio() : document.createElement("audio"));
@@ -93,17 +143,31 @@ export class VoiceMesh {
       void audio.play?.()?.catch?.(() => {});
     };
     pc.oniceconnectionstatechange = () => {
+      if (this.peers.get(id) !== peer) return;
       const s = pc.iceConnectionState;
       if (s === "connected" || s === "completed") this.setState(id, "connected");
       else if (s === "failed") this.setState(id, "unavailable");
     };
     this.deps.onChange();
-    if (this.deps.selfId < id) {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      this.deps.send(id, { sdp: pc.localDescription ?? offer });
-    }
     return peer;
+  }
+
+  private async offer(id: string, peer: Peer) {
+    const offer = await peer.pc.createOffer();
+    if (this.peers.get(id) !== peer) return;
+    await peer.pc.setLocalDescription(offer);
+    this.signal(id, { sdp: peer.pc.localDescription ?? offer });
+  }
+
+  private async flush(peer: Peer) {
+    const queued = peer.queue.splice(0);
+    for (const candidate of queued) {
+      try {
+        await peer.pc.addIceCandidate(candidate);
+      } catch {
+        // A candidate the connection does not want: harmless.
+      }
+    }
   }
 
   private setState(id: string, state: PeerState) {
@@ -111,8 +175,36 @@ export class VoiceMesh {
     if (!peer || peer.state === state) return;
     peer.state = state;
     if (state !== "connecting") clearTimeout(peer.timer);
-    if (state === "connected" && !peer.poll) peer.poll = setInterval(() => void this.measure(id), 400);
+    if (state === "connected") {
+      this.clearRetry(id);
+      peer.poll ??= setInterval(() => void this.measure(id), 400);
+    } else {
+      clearInterval(peer.poll);
+      peer.poll = undefined;
+      peer.speaking = false;
+    }
+    if (state === "unavailable") this.scheduleRetry(id);
     this.deps.onChange();
+  }
+
+  private scheduleRetry(id: string) {
+    if (this.closed || this.retries.get(id)?.timer) return;
+    const count = this.retries.get(id)?.count ?? 0;
+    const timer = setTimeout(() => {
+      this.retries.set(id, { count: count + 1, timer: undefined as unknown as ReturnType<typeof setTimeout> });
+      if (this.closed || !this.wanted.has(id)) return;
+      const peer = this.peers.get(id);
+      if (peer?.state === "connected") return;
+      this.drop(id, false);
+      void this.start(id);
+    }, RETRY_MS[Math.min(count, RETRY_MS.length - 1)]);
+    this.retries.set(id, { count, timer });
+  }
+
+  private clearRetry(id: string) {
+    const retry = this.retries.get(id);
+    if (retry?.timer) clearTimeout(retry.timer);
+    this.retries.delete(id);
   }
 
   /** Received audio level above a small threshold: that player is speaking. */
@@ -138,8 +230,13 @@ export class VoiceMesh {
     return this.peers.get(id)?.speaking ?? false;
   }
 
-  private drop(id: string) {
+  private drop(id: string, forget: boolean) {
     const peer = this.peers.get(id);
+    if (forget) {
+      this.clearRetry(id);
+      this.early.delete(id);
+      this.remote.delete(id);
+    }
     if (!peer) return;
     clearTimeout(peer.timer);
     clearInterval(peer.poll);
@@ -157,20 +254,56 @@ export class VoiceMesh {
   async receive(from: string, data: unknown): Promise<void> {
     if (this.closed || !this.wanted.has(from) || !data || typeof data !== "object") return;
     const signal = data as Signal;
+    const known = this.remote.get(from);
+    const fresh = !!signal.n && signal.n !== known;
     try {
-      if (signal.sdp?.type === "offer") {
-        // Only the smaller id offers: an offer the other way round is ignored.
-        if (this.deps.selfId < from) return;
+      if (signal.hello) {
+        // The other side (re)built its connection: as offerer, start anew.
+        if (signal.n) this.remote.set(from, signal.n);
+        if (!this.offerer(from)) return;
+        const peer = this.peers.get(from) ?? (await this.opening.get(from)) ?? null;
+        const rebuilt = !!known && fresh;
+        if (peer && !rebuilt && peer.state !== "unavailable") {
+          // First contact while our offer is under way: resend it if it was missed.
+          if (!peer.pc.remoteDescription && peer.pc.localDescription) this.signal(from, { sdp: peer.pc.localDescription });
+          return;
+        }
+        this.drop(from, false);
+        this.clearRetry(from);
+        await this.start(from);
+      } else if (signal.sdp?.type === "offer") {
+        if (this.offerer(from)) return;
+        // An offer is authoritative: it replaces any older connection.
+        const current = this.peers.get(from);
+        if (current && ((!!known && fresh) || current.pc.remoteDescription)) this.drop(from, false);
+        if (signal.n) this.remote.set(from, signal.n);
         const peer = await this.open(from);
         if (!peer) return;
         await peer.pc.setRemoteDescription(signal.sdp);
+        await this.flush(peer);
         const answer = await peer.pc.createAnswer();
         await peer.pc.setLocalDescription(answer);
-        this.deps.send(from, { sdp: peer.pc.localDescription ?? answer });
+        this.signal(from, { sdp: peer.pc.localDescription ?? answer });
       } else if (signal.sdp?.type === "answer") {
-        await this.peers.get(from)?.pc.setRemoteDescription(signal.sdp);
+        const peer = this.peers.get(from);
+        // Only the answer to our pending offer counts (not a duplicate from another device).
+        if (!peer || peer.pc.signalingState !== "have-local-offer") return;
+        if (signal.n) this.remote.set(from, signal.n);
+        await peer.pc.setRemoteDescription(signal.sdp);
+        await this.flush(peer);
       } else if (signal.candidate) {
-        await this.peers.get(from)?.pc.addIceCandidate(signal.candidate);
+        // Candidates of an older connection of that player are ignored.
+        if (known && signal.n && signal.n !== known) return;
+        const peer = this.peers.get(from);
+        if (!peer) {
+          const list = this.early.get(from) ?? [];
+          list.push(signal.candidate);
+          this.early.set(from, list.slice(-50));
+        } else if (!peer.pc.remoteDescription) {
+          peer.queue.push(signal.candidate);
+        } else {
+          await peer.pc.addIceCandidate(signal.candidate).catch(() => {});
+        }
       }
     } catch {
       this.setState(from, "unavailable");
@@ -211,7 +344,8 @@ export class VoiceMesh {
 
   close(): void {
     this.closed = true;
-    for (const id of [...this.peers.keys()]) this.drop(id);
+    for (const id of [...this.retries.keys()]) this.clearRetry(id);
+    for (const id of [...this.peers.keys()]) this.drop(id, true);
     for (const track of this.mic?.getTracks() ?? []) track.stop();
     this.mic = null;
   }

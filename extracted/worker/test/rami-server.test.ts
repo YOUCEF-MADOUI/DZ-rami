@@ -145,6 +145,15 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
   });
 
+  it("/api/turn is rate limited per session", async () => {
+    const { a } = await startedTable();
+    const ask = () => SELF.fetch("https://rami.example.com/api/turn", { headers: { Authorization: `Bearer ${a.token()}` } });
+    for (let i = 0; i < 5; i++) expect((await ask()).status).toBe(200);
+    const sixth = await ask();
+    expect(sixth.status).toBe(429);
+    expect(sixth.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
+
   it("refuses a foreign origin", async () => {
     const res = await SELF.fetch("https://rami.example.com/ws", {
       headers: { Upgrade: "websocket", Origin: "https://evil.example" },

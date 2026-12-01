@@ -5,6 +5,9 @@ import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
 import type { Env } from "./index";
 
+/** TURN credential requests per session per minute (one per connection attempt is plenty). */
+const TURN_PER_MINUTE = 5;
+
 interface Attachment {
   token?: string;
   lastSerial?: number;
@@ -75,6 +78,12 @@ export class RamiServer extends DurableObject<Env> {
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const seat = token ? this.service.seatOf(token) : null;
     if (!seat || !seat.started) return Response.json({ error: "Voix réservée aux joueurs d'une table en ligne." }, { status: 401, headers });
+    // Each call costs a Worker + Durable Object request and a Cloudflare API call.
+    try {
+      this.service.rate(`turn:${token}`, TURN_PER_MINUTE);
+    } catch {
+      return Response.json({ error: "Trop de demandes. Réessaie dans une minute." }, { status: 429, headers });
+    }
     const stun = [{ urls: "stun:stun.cloudflare.com:3478" }];
     if (!this.env.TURN_KEY_ID || !this.env.TURN_KEY_API_TOKEN) return Response.json({ iceServers: stun }, { headers });
     try {

@@ -614,7 +614,8 @@ body {
     padding:3px 4px 0; gap:3px;
   }
   .game-layout > .game-notices { grid-area:notices; }
-  .game-layout > .game-side { grid-area:side; position:static; width:auto; align-self:start; }
+  .game-layout > .game-side { grid-area:side; flex-direction:column; align-items:stretch; align-self:start; }
+  .game-layout > .game-side .side-btn { width:100%; padding-inline:4px; }
   .game-layout > .game-table-surface { grid-area:table; min-height:0; }
   .game-layout > .discard-dock {
     grid-area:table; align-self:end; justify-self:center; z-index:28;
@@ -684,12 +685,11 @@ body {
 }
 
 /* ── 1.4.0: side column (Menu, scores, SUITE) beside the table ─────────── */
-.game-side { position:absolute; top:8px; right:8px; z-index:26; width:76px; }
-.game-side .side-btn { width:100%; min-height:32px; }
+/* Portrait / desktop: a compact row in the top-right corner, above the table
+   (in the flow, so it never covers melds or the east seat). */
+.game-side { display:flex; flex-direction:row; align-self:flex-end; align-items:center; gap:6px; flex-shrink:0; }
+.game-side .side-btn { min-height:32px; padding-inline:10px; }
 .game-notices:empty { display:none; }
-@media (orientation: landscape) and (max-height: 500px) {
-  .game-layout > .game-notices { grid-area: top; }
-}
 
 /* ── 1.4.0: single magnifier and enlarged table view ─────────────────────── */
 .corner-tools { position:absolute; right:10px; bottom:10px; z-index:31; display:flex; flex-direction:column; align-items:center; gap:8px; }

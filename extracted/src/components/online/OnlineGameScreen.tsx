@@ -6,6 +6,7 @@ import GameSideColumn from "../GameSideColumn";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls from "../VoiceControls";
 import { useVoice } from "@/game/voice/useVoice";
+import { voicePeerIds } from "@/game/voice/peers";
 import { useGameSounds } from "@/game/audio/useGameSounds";
 import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
@@ -88,9 +89,7 @@ export default function OnlineGameScreen({
   const { adBreak, adShowing } = useMonetization();
   useRoundAdBreak(room.id, game.roundNumber, adBreak);
   // Voice: the players seated at this table and connected, self excluded.
-  const voicePeers = spectator
-    ? []
-    : room.members.filter((m) => m.connected && m.playerId !== room.viewerId).map((m) => m.playerId);
+  const voicePeers = voicePeerIds(room, spectator);
   const voice = useVoice(!spectator, spectator ? "" : room.viewerId, voicePeers);
   const voiceUnavailable = voicePeers
     .filter((id) => voice?.state(id) === "unavailable")
