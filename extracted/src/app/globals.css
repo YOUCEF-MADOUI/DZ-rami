@@ -587,50 +587,72 @@ body {
 /* The playing screen must look exactly like the local one: no button restyling here. */
 
 /* ── Game screen top bar (portrait and landscape) ─────────────────────────── */
-.game-top { display:flex; flex-direction:column; gap:3px; }
-.game-top-values > span { white-space:nowrap; }
 .hand-sort-cycle { display:none; }
 
-/* ── Landscape phones: table on the left, discard + actions on the right,
-   hand along the bottom. Without this the stacked blocks left the table
-   0 px high (opponents and melds invisible). Tablets/desktops keep the
-   stacked layout. ─────────────────────────────────────────────────────── */
+/* ── 1.4.0 bottom row: CHOP and contextual actions | hand | PIOCHER ────────
+   Portrait / desktop: the two action groups sit on one line above the hand
+   (CHOP on the left, PIOCHER on the right). */
+.hand-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"left right" "hand hand"; align-items:center;
+}
+.hand-row > [data-actions-left] { grid-area:left; justify-content:flex-start !important; min-width:0; }
+.hand-row > [data-actions-right] { grid-area:right; justify-content:flex-end; }
+.hand-row > .hand-layout { grid-area:hand; min-width:0; }
+[data-actions-left]:empty, [data-actions-right]:empty { padding:0; }
+
+/* ── 1.4.0 landscape phones (sketch validated by the owner) ────────────────
+   Opponents along the top of the table, Menu / scores / SUITE in a small
+   column on the right, the discard as a band on the bottom of the table,
+   and one bottom row: ⇅ · CHOP (+ actions stacked above) · hand · PIOCHER. */
 @media (orientation: landscape) and (max-height: 500px) {
   .game-layout {
     display:grid !important;
-    grid-template-columns:minmax(0,1fr) clamp(130px,19vw,170px);
-    grid-template-rows:auto minmax(0,1fr) auto auto;
-    grid-template-areas:"top top" "table dock" "table actions" "hand hand";
+    grid-template-columns:minmax(0,1fr) 84px;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:"notices notices" "table side" "panel panel";
     padding:3px 4px 0; gap:3px;
   }
-  .game-layout > .game-top { grid-area:top; }
+  .game-layout > .game-notices { grid-area:notices; }
+  .game-layout > .game-side { grid-area:side; position:static; width:auto; align-self:start; }
   .game-layout > .game-table-surface { grid-area:table; min-height:0; }
   .game-layout > .discard-dock {
-    grid-area:dock; width:auto !important; height:auto !important; min-height:0;
-    flex-direction:column; justify-content:flex-start; gap:2px; padding:3px !important; border-radius:12px !important;
+    grid-area:table; align-self:end; justify-self:center; z-index:28;
+    width:70% !important; height:60px !important; margin-bottom:4px;
+    padding:2px 6px !important; border-radius:12px !important;
   }
-  .game-layout > .discard-dock .discard-surface { flex:1; width:100%; min-height:44px; }
-  .game-layout > .game-hand-panel { display:contents; }
-  .game-layout .hand-controls { grid-area:actions; min-width:0; max-height:42vh; overflow-y:auto; border-radius:10px; background:#1e293b; }
-  .game-layout .hand-controls .hand-actions {
-    flex-direction:column; align-items:stretch; gap:3px; padding:3px; border:0; overflow:visible;
-    justify-content:flex-start !important;
+  .game-layout > .discard-dock .discard-surface { min-height:0; }
+  .game-layout > .game-hand-panel { grid-area:panel; border-radius:10px 10px 0 0; }
+  /* "Passe l'appareil" covers the whole game while the device changes hands. */
+  .game-layout [data-hotseat-gate] { position:absolute; inset:0; z-index:40; }
+  .game-layout .hand-controls > * { padding-block:1px; font-size:11px; }
+
+  .game-layout .hand-row {
+    grid-template-columns:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"sort left hand right"; align-items:end;
   }
-  .game-layout .hand-controls .hand-actions > * { width:100%; white-space:normal; min-height:32px; }
-  .game-layout .hand-controls .card-pulse { font-size:11px; }
-  .game-layout .hand-layout {
-    grid-area:hand; flex-direction:row; align-items:stretch; background:#1e293b; border-radius:10px 10px 0 0;
-    --card-width:46px; --card-height:68px;
-  }
+  .game-layout .hand-row > .hand-layout { display:contents; --card-width:46px; --card-height:68px; }
   .game-layout .hand-sortbar { display:none; }
   .game-layout .hand-sort-cycle {
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; flex-shrink:0;
-    width:40px; margin:4px 0 4px 4px; border-radius:8px; background:#334155; color:#fbbf24; font-size:16px; font-weight:800;
+    grid-area:sort; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    width:40px; height:56px; margin:0 0 6px 4px; border-radius:8px; background:#334155; color:#fbbf24; font-size:16px; font-weight:800;
   }
   .game-layout .hand-sort-cycle-mode { font-size:9px; color:#cbd5e1; }
-  .game-layout .hand-fan { flex:1; min-width:0; padding:10px 8px 36px; }
-  /* "Passe l'appareil" covers the table and the hand while the device changes hands. */
-  .game-layout > .game-hand-panel > [data-hotseat-gate] { grid-column:1 / -1; grid-row:2 / -1; z-index:30; }
+  .game-layout .hand-fan {
+    grid-area:hand; min-width:0; padding:10px 8px 36px;
+    --card-width:46px; --card-height:68px;
+    /* 15 % more space between the cards than the default 30 %. */
+    --hand-step:calc(var(--card-width) * 0.345);
+  }
+  /* CHOP stays at the bottom, the other actions stack above it. */
+  .game-layout .hand-row > [data-actions-left] {
+    flex-direction:column-reverse; align-items:stretch; gap:3px; padding:3px 4px 6px;
+    max-height:44vh; overflow-y:auto; overflow-x:hidden; width:min(150px,20vw);
+  }
+  .game-layout .hand-row > [data-actions-left] > * { width:100%; white-space:normal; min-height:32px; }
+  .game-layout .hand-row > [data-actions-left]:empty { width:0; padding:0; }
+  .game-layout .hand-row > [data-actions-right] { padding:3px 6px 6px; align-self:end; }
+  .game-layout .hand-row > [data-actions-right] > * { min-height:44px; }
 
   /* Opponents: a compact strip of names and card counts, no fanned backs. */
   .arena-stage { border-radius:12px; }
@@ -639,23 +661,20 @@ body {
     justify-content:space-around; gap:4px; pointer-events:none;
   }
   .arena-stage .opponent-strip .seat-panel {
-    position:static !important; transform:none !important; width:auto !important; display:block !important;
+    position:static !important; transform:none !important; display:block !important;
     padding:0 !important; pointer-events:auto; flex:0 0 auto; width:max-content !important;
   }
   .arena-stage .opponent-strip .seat-panel-heading, .arena-stage .opponent-strip .seat-player-name { width:max-content !important; }
   .arena-stage .seat-panel .opponent-hand { display:none; }
-  .arena-stage .seat-panel-heading { flex-wrap:nowrap; justify-content:center !important; }
+  .arena-stage .seat-panel-heading { display:flex; align-items:center; gap:4px; flex-wrap:nowrap; justify-content:center !important; }
   .arena-stage .seat-panel-heading > .seat-player-name { font-size:10px; width:auto; }
-  .arena-stage .seat-zoom { width:20px; height:20px; font-size:14px; }
-  .arena-stage .seat-panel-heading > :not(.seat-player-name):not(.seat-zoom) { display:none; }
+  .arena-stage .seat-panel-heading > :not(.seat-player-name) { display:none; }
   .arena-stage .seat-kind, .arena-stage .seat-starter { display:none; }
   .arena-stage .seat-name { display:inline; flex-shrink:0; max-width:8em; }
-  .arena-stage .seat-panel-heading { display:flex; align-items:center; gap:4px; }
-  .arena-stage .seat-panel-heading > .seat-zoom { position:static !important; transform:none !important; flex-shrink:0; }
-  .game-layout .public-play-area { inset:26px 4px 4px 4px !important; }
+  /* Room for the opponents' strip on top and the discard band at the bottom. */
+  .game-layout .public-play-area { inset:24px 4px 68px 4px !important; }
+  .corner-tools { bottom:72px; }
 }
-/* Portrait: the game values may wrap to a second line instead of being cut. */
-@media (orientation: portrait) { .game-top-values { white-space:normal; line-height:1.35; } }
 
 /* "Invite tes amis" on a landscape phone: QR code on the left, buttons on the right. */
 @media (orientation: landscape) and (max-height: 500px) {

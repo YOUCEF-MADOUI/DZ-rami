@@ -705,25 +705,11 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           <div className="hand-controls">
           {dealing&&<div className="text-center text-xs text-sky-200 py-1">Distribution des cartes…</div>}
           {!dealing && !isMyTurn && <div className="text-center py-1 bg-slate-900/50 border-b border-slate-700/50"><span className="text-amber-400 font-bold text-sm card-pulse">🤖 {cp.name} joue...</span></div>}
-          <div className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto border-b border-slate-700/50 items-center">
-            {isMyTurn && phase === 'must_draw' && (
-              /* PIOCHER — the button that becomes DÉFAUSSER, same slot, same size. */
-              <button
-                onClick={actions.draw}
-                disabled={!availableActions?.canDraw}
-                className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
-                📥 Piocher
-              </button>
-            )}
-            {isMyTurn && phase === 'playing' && (
-              /* DÉFAUSSER — exactly where PIOCHER was. No second discard button. */
-              <button
-                onClick={handleDiscard}
-                disabled={selectedCards.length !== 1}
-                className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
-                🗑️ Défausser
-              </button>
-            )}
+          </div>
+          {/* 1.4.0 bottom row: CHOP and contextual actions on the left of the hand,
+              PIOCHER / DÉFAUSSER on the right. Same buttons, same conditions. */}
+          <div className="hand-row">
+          <div data-actions-left className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto items-center">
             {isMyTurn && phase === 'must_draw' && availableActions?.canChop && <button onClick={actions.chop} className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">✋ CHOP</button>}
             {isMyTurn && phase === 'must_draw' && config.chopObligatoire && availableActions?.canChop && <span className="text-purple-300 text-[10px] whitespace-nowrap">CHOP obligatoire</span>}
             {isMyTurn && phase === 'playing' && (<>
@@ -751,7 +737,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             </>)}
             {!isMyTurn && canReport && <span className="text-[10px] text-slate-400 whitespace-nowrap">Cliquez sur un nom adverse pour le signaler</span>}
           </div>
-          </div>
           <PlayerHand
             cards={orderedHand}
             selectedCards={isMyTurn ? selectedCards : []}
@@ -767,6 +752,27 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onCardDragStart={canAct ? onCardDragStart : undefined}
             onCardDragEnd={canAct ? onCardDragEnd : undefined}
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />
+          <div data-actions-right className="hand-actions-right flex items-center gap-1.5 p-1.5">
+            {isMyTurn && phase === 'must_draw' && (
+              /* PIOCHER — the button that becomes DÉFAUSSER, same slot, same size. */
+              <button
+                onClick={actions.draw}
+                disabled={!availableActions?.canDraw}
+                className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
+                📥 Piocher
+              </button>
+            )}
+            {isMyTurn && phase === 'playing' && (
+              /* DÉFAUSSER — exactly where PIOCHER was. No second discard button. */
+              <button
+                onClick={handleDiscard}
+                disabled={selectedCards.length !== 1}
+                className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
+                🗑️ Défausser
+              </button>
+            )}
+          </div>
+          </div>
           </>)}
         </section>
       )}

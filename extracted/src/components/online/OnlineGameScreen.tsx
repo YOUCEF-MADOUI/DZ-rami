@@ -570,29 +570,11 @@ export default function OnlineGameScreen({
               </span>
             </div>
           )}
-          {/* Exactly the local contextual action bar: only relevant buttons appear. */}
-          <div className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto border-b border-slate-700/50 items-center">
-            {mine && game.turnPhase === "must_draw" && (
-              <button
-                onClick={() => void act({ type: "draw" })}
-                disabled={!actions?.canDraw}
-                className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                📥 Piocher
-              </button>
-            )}
-            {mine && game.turnPhase === "playing" && (
-              <button
-                onClick={() =>
-                  selection.length === 1 &&
-                  discardCard(selection[0].id, !selection[0].isJoker)
-                }
-                disabled={selection.length !== 1}
-                className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                🗑️ Défausser
-              </button>
-            )}
+          </div>
+          {/* 1.4.0 bottom row, identical to the local screen: CHOP and contextual
+              actions on the left of the hand, PIOCHER / DÉFAUSSER on the right. */}
+          <div className="hand-row">
+          <div data-actions-left className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto items-center">
             {mine && game.turnPhase === "must_draw" && actions?.canChop && (
               <button
                 onClick={() => void act({ type: "chop" })}
@@ -755,7 +737,6 @@ export default function OnlineGameScreen({
               </span>
             )}
           </div>
-          </div>
           <PlayerHand
             cards={cards}
             selectedCards={selectedIds}
@@ -850,6 +831,30 @@ export default function OnlineGameScreen({
               return false;
             }}
           />
+          <div data-actions-right className="hand-actions-right flex items-center gap-1.5 p-1.5">
+            {mine && game.turnPhase === "must_draw" && (
+              <button
+                onClick={() => void act({ type: "draw" })}
+                disabled={!actions?.canDraw}
+                className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                📥 Piocher
+              </button>
+            )}
+            {mine && game.turnPhase === "playing" && (
+              <button
+                onClick={() =>
+                  selection.length === 1 &&
+                  discardCard(selection[0].id, !selection[0].isJoker)
+                }
+                disabled={selection.length !== 1}
+                className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                🗑️ Défausser
+              </button>
+            )}
+          </div>
+          </div>
         </section>
       )}
       {baseInspect && (
