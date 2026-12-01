@@ -656,3 +656,10 @@ body {
 }
 /* Portrait: the game values may wrap to a second line instead of being cut. */
 @media (orientation: portrait) { .game-top-values { white-space:normal; line-height:1.35; } }
+
+/* "Invite tes amis" on a landscape phone: QR code on the left, buttons on the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .share-card { max-width: 40rem; flex-direction: row; align-items: center; gap: 1.25rem; padding: 1rem; }
+  .share-card [data-share-qr] { width: 9rem; }
+  .share-actions { flex: 1; }
+}

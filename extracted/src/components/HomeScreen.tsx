@@ -20,10 +20,12 @@ interface Props {
   onStartSolo: (playerCount: 2 | 3 | 4 | 5, teams?: boolean) => void;
   onStartMulti: (playerCount: 2 | 3 | 4 | 5, names: string[]) => void;
   onSettings: () => void;
+  /** "Partager le jeu": opens the invitation screen (QR code, share sheet). */
+  onShare?: () => void;
   config: GameConfig;
 }
 
-export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
+export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onShare, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
   const [mode, setMode] = useState<'menu' | 'solo' | 'multi'>(initialMode);
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4 | 5>(draft?.playerCount ?? config.playerCount);
   const [teams, setTeams] = useState(Boolean(draft?.teams));
@@ -203,6 +205,16 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, conf
           <span className="text-2xl">⚙️</span>
           Paramètres
         </button>
+
+        {onShare && (
+          <button
+            onClick={onShare}
+            className="btn-secondary w-full text-lg py-4 flex items-center justify-center gap-3"
+          >
+            <span className="text-2xl">📤</span>
+            Partager le jeu
+          </button>
+        )}
       </div>
 
       <p className="text-xs text-slate-500 mt-8 text-center">

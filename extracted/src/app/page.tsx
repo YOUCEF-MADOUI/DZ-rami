@@ -15,6 +15,7 @@ import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationPr
 import { getAppTally, useAdTallyFlushing, useAppAdblockProbe } from '@/game/ads/app-tally';
 import AdBanner from '@/components/ads/AdBanner';
 import UpdateGate from '@/components/UpdateGate';
+import ShareScreen from '@/components/ShareScreen';
 import { installSoundUnlock } from '@/game/audio/sounds';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
@@ -57,6 +58,7 @@ function App() {
     setSaveError(ok?'':'Sauvegarde locale impossible : vérifiez l’espace ou les autorisations du navigateur.');
   },[]);
   const [gameKey, setGameKey] = useState(0);
+  const [showShare, setShowShare] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -181,6 +183,7 @@ function App() {
           onStartSolo={(playerCount, teams) => requestStart({ kind: 'solo', playerCount, teams: Boolean(teams) })}
           onStartMulti={(playerCount, names) => requestStart({ kind: 'multi', playerCount, names })}
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}
+          onShare={() => setShowShare(true)}
           config={config}
         />
       )}
@@ -217,6 +220,7 @@ function App() {
         />
       )}
       </div>
+      {showShare && <ShareScreen onClose={() => setShowShare(false)} />}
       {/* Portrait only: the bottom of the screen is the banner slot. */}
       <AdBanner />
     </div>
