@@ -111,19 +111,15 @@ if (!piocherButton()) {
 
 // ── 1. VIERGE / SUITE / TOTAL are permanently visible ─────────────────────
 const text = (document.body.textContent ?? '').replace(/\s+/g, ' ');
-check('VIERGE is displayed', /VIERGE : \d+/.test(text), text.slice(0, 200));
-check('SUITE is displayed', /SUITE : \d+/.test(text), text.slice(0, 200));
-check('TOTAL is displayed', /TOTAL : \d+/.test(text), text.slice(0, 200));
-// With 5 players the VIERGE threshold is 71, and it is never the value of an
-// opening: VIERGE, SUITE and TOTAL are three distinct notions.
-check('5 players: the HUD shows VIERGE : 71', /VIERGE : 71/.test(text), text.slice(0, 300));
-const chips = Array.from(document.querySelectorAll('span'))
-  .map(span => (span.textContent ?? '').replace(/\s+/g, ' ').trim())
-  .filter(label => /^(VIERGE|SUITE|TOTAL) : \d+$/.test(label));
-check('The three values VIERGE / SUITE / TOTAL are shown together', chips.length === 3, chips.join(' | '));
+// 1.4.0 (owner's request): VIERGE, TOTAL and « Vous · SUD » left the screen;
+// only the SUITE stays visible, in the side column (setting on by default).
+check('SUITE is displayed in the side column', /SUITE \d+/.test(document.querySelector('[data-side-suite]')?.textContent?.replace(/\s+/g, ' ') ?? ''), text.slice(0, 200));
+check('5 players: the SUITE starts at the VIERGE threshold (71)', /SUITE 71/.test(text), text.slice(0, 300));
+check('VIERGE and TOTAL are no longer displayed', !/VIERGE|TOTAL/.test(text), text.slice(0, 300));
 
 // ── 2. Seats ──────────────────────────────────────────────────────────────
-for (const seat of ['SUD', 'EST', 'NORD-EST', 'NORD-OUEST', 'OUEST']) {
+// The local player's own seat label (« Vous · SUD ») is no longer shown in 1.4.0.
+for (const seat of ['EST', 'NORD-EST', 'NORD-OUEST', 'OUEST']) {
   check(`Seat ${seat} is present`, text.includes(seat), text.slice(0, 300));
 }
 const sections = Array.from(document.querySelectorAll('section[aria-label^="Zone de"]'));
@@ -350,7 +346,7 @@ for (const total of [104,112]) {
   await mountScenario(`hud-${total}`,hudState);
   await click(findByText('button','Valider l’ouverture'),'validate HUD opening');
   const text = document.body.textContent?.replace(/\s+/g,' ') ?? '';
-  check(`HUD after opening ${total}: VIERGE 71, SUITE ${total+1}, TOTAL ${total}`,text.includes('VIERGE : 71') && text.includes(`SUITE : ${total+1}`) && text.includes(`TOTAL : ${total}`));
+  check(`SUITE after opening ${total}: SUITE ${total+1}`,text.includes(`SUITE ${total+1}`));
 }
 
 // P0: current physical discard is not historical evidence or reserve.
@@ -693,9 +689,10 @@ check('The batch pose is announced',/2 combinaisons posées/.test(document.body.
 await mountScenario('after-locks',eightFixture);
 
 // 1.2.0: Menu, counters and stats moved to one bar at the TOP (owner's request).
-check('Menu and counters sit in the top bar, before the table and the hand',!!document.querySelector('[data-game-top-bar]')
-  && !!(document.querySelector('[data-game-top-bar]')!.compareDocumentPosition(document.querySelector('[data-local-hand-panel]')!)&Node.DOCUMENT_POSITION_FOLLOWING)
-  && !document.querySelector('.game-info-bar'));
+// 1.4.0: Menu, scores and SUITE live in the side column; no top info bar.
+check('Menu and scores sit in the side column',!!document.querySelector('[data-game-side] [data-side-menu]')
+  && !!document.querySelector('[data-game-side] [data-side-stats]')
+  && !document.querySelector('[data-game-top-bar]') && !document.querySelector('.game-info-bar'));
 check('Opponents use compact perimeter panels',document.querySelectorAll('.seat-panel').length===eightFixture.players.length-1);
 
 console.log(`\nUI smoke: ${passed} passed, ${failed} failed`);

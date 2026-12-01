@@ -8,6 +8,7 @@ import {
 } from "@/game/core/types";
 import GameRulesFields from "./rules/GameRulesFields";
 import { setSoundOn, soundOn } from "@/game/audio/sounds";
+import { setShowSuite, showSuite } from "@/game/ui/prefs";
 
 interface Props {
   config: GameConfig;
@@ -28,6 +29,11 @@ export default function SettingsScreen({ config, onSave, onBack, preGame }: Prop
   const [localConfig, setLocalConfig] = useState<GameConfig>({ ...config });
   // Sound is a device preference, saved at once (not part of the game rules).
   const [sound, setSound] = useState(soundOn);
+  const [suiteShown, setSuiteShown] = useState(showSuite);
+  const toggleSuite = () => {
+    setShowSuite(!suiteShown);
+    setSuiteShown(!suiteShown);
+  };
   const toggleSound = () => {
     setSoundOn(!sound);
     setSound(!sound);
@@ -76,6 +82,19 @@ export default function SettingsScreen({ config, onSave, onBack, preGame }: Prop
           <span className="text-slate-200 font-bold">Effets sonores</span>
           <span className={sound ? "text-emerald-300 font-bold" : "text-slate-400 font-bold"}>
             {sound ? "🔊 Son activé" : "🔇 Son coupé"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleSuite}
+          aria-pressed={suiteShown}
+          data-suite-toggle
+          className="w-full flex items-center justify-between bg-slate-800 rounded-lg p-3 text-sm"
+        >
+          <span className="text-slate-200 font-bold">Afficher la SUITE</span>
+          <span className={suiteShown ? "text-emerald-300 font-bold" : "text-slate-400 font-bold"}>
+            {suiteShown ? "👁 SUITE affichée" : "🙈 SUITE masquée"}
           </span>
         </button>
 

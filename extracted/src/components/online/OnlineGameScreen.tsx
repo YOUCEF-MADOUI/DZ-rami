@@ -2,7 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
-import GameTopBar from "../GameTopBar";
+import GameSideColumn from "../GameSideColumn";
 import { useGameSounds } from "@/game/audio/useGameSounds";
 import { frameFromView } from "@/game/audio/sound-events";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
@@ -307,25 +307,19 @@ export default function OnlineGameScreen({
       data-player-count={game.players.length}
       className="game-layout online-game flex-1 min-h-0 flex flex-col text-white table-large"
     >
-      <GameTopBar
+      <GameSideColumn
         onMenu={onBack}
         onStats={() => setScores(true)}
-        items={{
-          vierge: game.vierge,
-          suite: game.suite,
-          total: game.lastOpeningTotal,
-          round: game.roundNumber,
-          stock: game.deckCount,
-          ...(spectator ? { who: "👁 Spectateur" } : { who: viewer.name, opened: viewer.status === "opened", score: viewer.score }),
-        }}
+        suite={game.suite}
         extra={
           !spectator && (
-            <button className="flex-shrink-0 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
-              🚪
+            <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
+              🚪 Quitter
             </button>
           )
         }
-      >
+      />
+      <div className="game-notices">
       {spectator && (
         <div
           className="local-player-summary px-3 py-0.5 bg-slate-900/60 text-[10px] text-sky-200"
@@ -390,7 +384,7 @@ export default function OnlineGameScreen({
             </button>
           </div>
         )}
-      </GameTopBar>
+      </div>
       <DiscardEffects event={game.lastDiscard} />
       <StockEffects
         round={game.roundNumber}

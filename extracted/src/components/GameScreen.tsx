@@ -29,7 +29,7 @@ import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winn
 import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
-import GameTopBar from './GameTopBar';
+import GameSideColumn from './GameSideColumn';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 
@@ -520,9 +520,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
 
   return (
     <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
-      <GameTopBar onMenu={onBack} onStats={() => setShowScores(true)}
-        items={{ vierge: viergeThreshold, suite: gameState.suite, total: liveTotal, round: gameState.roundNumber, stock: gameState.deck.length,
-          who: `${hp.name} · ${SEAT_LABELS[hp.seat]}`, opened: hp.status === 'opened', score: hp.score, scoreLabel: isTeamMode(config) ? TEAM_NAMES[teamOf(hp)] : 'Score', combos: handGroups.length }} />
+      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} />
       <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
       <DiscardEffects event={publicView.lastDiscard}/>
 

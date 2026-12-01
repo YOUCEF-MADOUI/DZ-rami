@@ -663,3 +663,11 @@ body {
   .share-card [data-share-qr] { width: 9rem; }
   .share-actions { flex: 1; }
 }
+
+/* ── 1.4.0: side column (Menu, scores, SUITE) beside the table ─────────── */
+.game-side { position:absolute; top:8px; right:8px; z-index:26; width:76px; }
+.game-side .side-btn { width:100%; min-height:32px; }
+.game-notices:empty { display:none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-layout > .game-notices { grid-area: top; }
+}
