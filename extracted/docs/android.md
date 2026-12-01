@@ -126,6 +126,13 @@ laisse jouer. Module natif : `android/app/src/main/java/dz/rami/app/ApkUpdaterPl
 
 Le site ne doit jamais annoncer une version dont l'APK n'est pas encore publié.
 
+## Voix en ligne (depuis la 1.4.0)
+
+« Maintenir 🎤 Parler » dans les parties en ligne (WebRTC entre les joueurs de
+la table, relais TURN Cloudflare si besoin, voir `docs/deploiement-cloudflare.md`).
+Permissions `RECORD_AUDIO` et `MODIFY_AUDIO_SETTINGS` ; le micro n'est demandé
+qu'au premier appui. Rien n'est enregistré.
+
 ## Codes d'identité et ressources
 
 - `appId` : `dz.rami.app` — **ne plus le changer** après la première publication.

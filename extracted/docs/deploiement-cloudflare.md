@@ -94,6 +94,28 @@ Si tu changes le protocole réseau (`PROTOCOL_VERSION` dans
 `src/game/online/wire.ts`), les anciens APK affichent « Mets à jour
 l'application. » : publie le nouvel APK en même temps.
 
+## Voix en ligne : relais TURN Cloudflare (une seule fois)
+
+La voix passe d'un téléphone à l'autre directement quand c'est possible. Sinon
+(fréquent en 4G), elle passe par le relais TURN de Cloudflare Realtime :
+gratuit jusqu'à 1 000 Go par mois, avec son propre quota (il ne touche pas
+au forfait Workers).
+
+1. Tableau de bord Cloudflare → **Realtime** → **TURN** → créer une clé.
+2. Note l'**ID de la clé** et son **jeton d'API** (affiché une seule fois).
+3. Dans `worker/`, tape toi-même :
+
+   ```bash
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_KEY_API_TOKEN
+   ```
+
+Sans ces secrets, `/api/turn` ne renvoie que le STUN : la voix marche
+seulement quand les deux téléphones peuvent se joindre directement.
+
+`GET /api/turn` (en-tête `Authorization: Bearer <session>`) n'est accordé qu'à
+un joueur assis à une table en ligne démarrée ; les identifiants durent 1 h.
+
 ## 7. Surveiller les quotas gratuits
 
 Tableau de bord Cloudflare → **Workers & Pages** → `dz-rami` → **Metrics**.
