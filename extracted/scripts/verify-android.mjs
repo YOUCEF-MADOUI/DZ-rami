@@ -82,6 +82,14 @@ check(
   read("package.json").includes("@capacitor/app"),
 );
 
+/* --- Mise à jour obligatoire (1.3.0) ---------------------------------------- */
+const updater = (() => { try { return read("android", "app", "src", "main", "java", "dz", "rami", "app", "ApkUpdaterPlugin.java"); } catch { return ""; } })();
+check("Permission d'installer les mises à jour", manifest.includes("android.permission.REQUEST_INSTALL_PACKAGES"));
+check("Module ApkUpdater présent", /@CapacitorPlugin\(name = "ApkUpdater"\)/.test(updater));
+check("Module ApkUpdater déclaré dans MainActivity", activity.includes("registerPlugin(ApkUpdaterPlugin.class)"));
+check("Mise à jour vérifiée par SHA-256", updater.includes("SHA-256") && updater.includes("corrupt"));
+check("Installateur ouvert via le FileProvider", updater.includes(".fileprovider") && updater.includes("application/vnd.android.package-archive"));
+
 const lines = [...checks.map(label => `✅ ${label}`), ...problems.map(label => `❌ ${label}`)];
 console.log(lines.join("\n"));
 console.log(`\nAndroid : ${checks.length} contrôles réussis, ${problems.length} échec(s).`);
