@@ -17,8 +17,29 @@ describe('estimate', () => {
     expect(e.daysTo25).toBe(72);
   });
 
-  it('counts missing days as zero in the 7-day average', () => {
+  it('with only today counted, averages over 1 day', () => {
     const e = estimate([day(0, 7000, 0)], DEFAULT_ECPM, today);
+    expect(e.days).toBe(1);
+    expect(e.perDay7).toBeCloseTo(1.4, 6);
+  });
+
+  it('averages over the days elapsed since the first counted day (2 days)', () => {
+    const ecpm = { banner: 0.35, interstitial: 3 };
+    const e = estimate([day(0, 10, 5), day(1, 21, 7)], ecpm, today);
+    expect(e.days).toBe(2);
+    expect(e.perDay7).toBeCloseTo(0.023425, 6);
+    expect(e.daysTo25).toBe(1068);
+  });
+
+  it('counts a silent day between two counted days', () => {
+    const e = estimate([day(0, 1000, 0), day(2, 1000, 0)], DEFAULT_ECPM, today);
+    expect(e.days).toBe(3);
+    expect(e.perDay7).toBeCloseTo(0.4 / 3, 6);
+  });
+
+  it('never averages over more than 7 days', () => {
+    const e = estimate([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => day(i, 1000, 0)), DEFAULT_ECPM, today);
+    expect(e.days).toBe(7);
     expect(e.perDay7).toBeCloseTo(0.2, 6);
   });
 
@@ -29,7 +50,7 @@ describe('estimate', () => {
 
   it('adds web and android', () => {
     const row: AdDayRow = { date: today, android: { banner: 500, interstitial: 0, devices: 0, adblock: 0 }, web: { banner: 500, interstitial: 0, devices: 0, adblock: 0 } };
-    expect(estimate([row], DEFAULT_ECPM, today).perDay7).toBeCloseTo(0.2 / 7, 6);
+    expect(estimate([row], DEFAULT_ECPM, today).perDay7).toBeCloseTo(0.2, 6);
   });
 
   it('ad-blocker share over 30 days', () => {

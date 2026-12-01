@@ -82,7 +82,7 @@ export default function StatsView() {
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Rembourser {PAYBACK_TARGET} $ (Google Play)</p>
               <p className="text-2xl font-bold tabular-nums">{e.daysTo25 === null ? '—' : `${int(e.daysTo25)} jours`}</p>
-              <p className="text-sm text-slate-400">au rythme des 7 derniers jours</p>
+              <p className="text-sm text-slate-400">au rythme {e.days > 1 ? `des ${e.days} derniers jours` : "d’aujourd’hui"}</p>
             </div>
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Joueurs avec bloqueur</p>

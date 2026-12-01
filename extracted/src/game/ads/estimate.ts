@@ -33,13 +33,15 @@ export function estimate(
   days: AdDayRow[],
   ecpm: Ecpm,
   today: string = new Date().toISOString().slice(0, 10),
-): { perDay7: number; perMonth: number; daysTo25: number | null; adblockShare: number | null } {
+): { perDay7: number; perMonth: number; daysTo25: number | null; adblockShare: number | null; days: number } {
   let week = 0,
     devices = 0,
-    adblock = 0;
+    adblock = 0,
+    oldest = 0;
   for (const row of days) {
     const age = daysAgo(row.date, today);
     if (age < 0) continue;
+    oldest = Math.max(oldest, age);
     if (age < 7) week += revenueOf(row, ecpm);
     if (age < 30)
       for (const p of PLATFORMS) {
@@ -47,8 +49,12 @@ export function estimate(
         adblock += row[p]?.adblock ?? 0;
       }
   }
-  const perDay7 = week / 7;
+  // Average over the days the counter has existed (today included), at most
+  // 7: before a week of data, empty days must not drag the estimate down.
+  const span = Math.min(7, oldest + 1);
+  const perDay7 = week / span;
   return {
+    days: span,
     perDay7,
     perMonth: perDay7 * 30,
     daysTo25: perDay7 > 0 ? Math.ceil(PAYBACK_TARGET / perDay7) : null,
