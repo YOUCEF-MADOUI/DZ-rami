@@ -104,6 +104,27 @@ impossible à distribuer. `versionCode` / `versionName` sont dans
 > version 69 »). Pointe `JAVA_HOME` vers un JDK 21, par exemple Eclipse
 > Temurin 21 décompressé dans `C:\Users\<toi>\.jdks\`.
 
+## Mise à jour obligatoire (depuis la 1.3.0)
+
+À chaque ouverture, l'app lit `https://rami.livereon.com/version.json`. Si une
+version plus récente existe, un écran bloquant propose « Mettre à jour » :
+téléchargement (SHA-256 vérifié), autorisation « installer des applis » la
+première fois, puis installateur Android. Si le fichier est injoignable, on
+laisse jouer. Module natif : `android/app/src/main/java/dz/rami/app/ApkUpdaterPlugin.java`.
+
+**Ordre de livraison d'une nouvelle version (à respecter) :**
+
+1. Incrémenter `versionCode` / `versionName` dans `android/app/build.gradle`.
+2. `npm run android:sync -- --api-base https://rami.livereon.com`, puis
+   `cd android && gradlew.bat assembleRelease`, et copier l'APK signé vers
+   `D:\Code\DZ-RAMI\apk\dz-rami.apk` (dossier `apk` à côté de `extracted`).
+3. `npm run release:manifest` : écrit `public/version.json` (lien vers la
+   release `v<versionName>` + SHA-256 de l'APK).
+4. Publier la release GitHub `v<versionName>` avec `dz-rami.apk`.
+5. Seulement ensuite : `npm run build && npm run worker:deploy`.
+
+Le site ne doit jamais annoncer une version dont l'APK n'est pas encore publié.
+
 ## Codes d'identité et ressources
 
 - `appId` : `dz.rami.app` — **ne plus le changer** après la première publication.

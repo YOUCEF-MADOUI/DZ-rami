@@ -8,6 +8,7 @@
     "android:sync": "node scripts/build-mobile.mjs --sync",
     "android:icons": "node scripts/make-android-icons.mjs",
     "android:verify": "node scripts/verify-android.mjs",
+    "release:manifest": "node scripts/release-manifest.mjs",
     "lint": "eslint .",
     "test:ai-comparison": "tsx src/game/tests/ai-comparison-tests.ts",
     "typecheck": "tsc --noEmit",
