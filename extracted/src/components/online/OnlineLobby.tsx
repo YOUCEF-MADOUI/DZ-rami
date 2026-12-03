@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
+import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
 import type { GameConfig } from "@/game/core/types";
 import type { OnlineAction, OnlineSnapshot } from "@/game/online/protocol";
 import { useOnlineConnection } from "@/game/hooks/useOnlineConnection";
@@ -38,7 +39,8 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [canRetry, setCanRetry] = useState(false);
+    [canRetry, setCanRetry] = useState(false),
+    [errorSerial, setErrorSerial] = useState(0);
   const [name, setName] = useState(""),
     [tableName, setTableName] = useState(""),
     [privateTable, setPrivate] = useState(false),
@@ -167,6 +169,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
       }
       setCanRetry(!!retry.current);
       setError(e instanceof Error ? e.message : "Connexion interrompue.");
+      setErrorSerial((n) => n + 1);
       if (!stale) return false;
     } finally {
       pending.current = false;
@@ -184,66 +187,27 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
           ...(action.type === "replace" && action.slot !== undefined ? { slot: action.slot } : {}),
         })
       : submit({ command: "action", action });
-  const banner = (
-    <div className="online-status" aria-live="polite">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>
-          {connected
-            ? "● Connecté"
-            : connectionError
-              ? "Serveur ou session indisponible"
-              : "Connexion au serveur…"}
-        </span>
-        {/* Stable, testable proof of which credential the server accepted. */}
-        <span
-          className="font-semibold"
-          data-online-transport={transport ?? "none"}
-          data-online-connected={connected ? "true" : "false"}
-        >
-          {transport === "websocket"
-            ? "Session vérifiée (connexion sécurisée en temps réel)"
-            : "Aucune session vérifiée"}
-        </span>
-        {!connected && (
-          <>
-            <button type="button" className="underline" onClick={reconnect}>
-              Reconnecter
-            </button>
-            <a
-              className="underline"
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Ouvrir le jeu dans un nouvel onglet
-            </a>
-          </>
-        )}
-      </div>
-      <p>{connectionDetail}</p>
-      {/* Both the connection diagnostic and the last command error stay visible. */}
-      {(connectionError || error) && (
-        <p role="alert">{connectionError || error}</p>
-      )}
-      {lastFailure && (
-        <p className="text-[11px] text-rose-200" data-online-last-failure>
-          Requête en échec : {lastFailure}
-        </p>
-      )}
-      {notice && <p>{notice}</p>}
-      {canRetry && error && (
-        <button onClick={() => void submit({}, true)}>
-          Réessayer la même requête
-        </button>
-      )}
-    </div>
-  );
+  const statusProps = {
+    connected,
+    connectionError: connectionError ?? "",
+    transport: transport ?? undefined,
+    connectionDetail: connectionDetail ?? "",
+    error,
+    errorSerial,
+    lastFailure: lastFailure ?? "",
+    notice,
+    canRetry,
+    onReconnect: reconnect,
+    onRetry: () => void submit({}, true),
+  };
+  const banner = <OnlineStatus inGame={false} {...statusProps} />;
   if (room?.game)
     return (
       <div className="h-full flex flex-col">
-        {/* Connection diagnostic stays visible while playing. */}
-        {banner}
+        {/* Connection: one "● En ligne" line while all is well (details in ⓘ). */}
+        <OnlineStatus inGame {...statusProps} />
         <OnlineGameScreen
+          statusDetails={onlineStatusDetails({ connected, transport: transport ?? undefined, connectionDetail: connectionDetail ?? "" })}
           room={room}
           disabled={disabled}
           send={send}
