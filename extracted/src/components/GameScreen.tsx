@@ -30,6 +30,8 @@ import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
 import GameSideColumn from './GameSideColumn';
+import GameInfo from './GameInfo';
+import { situationHints } from '@/game/ui/hints';
 import { primaryAction } from '@/game/ui/primary-action';
 import TableZoom, { TableZoomToggle } from './TableZoom';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
@@ -432,6 +434,20 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     : calculateVierge(humanCombos);
   // Natural points and total have independent thresholds.
   const returnableCarreIds = availableActions?.returnableCarreIds ?? [];
+  // 1.4.1: the help texts of the moment go to the ⓘ panel, not the action bar.
+  const myPlayTurn = isMyTurn && phase === 'playing';
+  const infoHints = situationHints({
+    chopMustOpen: myPlayTurn && chopMustOpen,
+    chopCardPending: myPlayTurn && !!gameState.turnState?.mandatoryChopCardId && !hasPlayedMandatoryChopCard(gameState),
+    chopObligatoire: isMyTurn && phase === 'must_draw' && !!config.chopObligatoire && !!availableActions?.canChop,
+    openingStatus: myPlayTurn && hp.status !== 'opened' && humanCombos.length > 0
+      ? (openingRequirements(gameState, hp.id).waived
+          ? 'Équipier ouvert : ouverture sans seuil.'
+          : openingStatusText({ opened: false, naturalScore, vierge: viergeThreshold, suite: gameState.suite, total: liveTotal, hasCombos: true }) || null)
+      : null,
+    invalidSelection: myPlayTurn && selCards.length >= 3 && !detectedType && !multiPlacements,
+    canReport: !isMyTurn && canReport,
+  });
 
   const currentDiscardPile:GameCard[] = publicView.discardPile.map((c,i)=>c??{id:`hidden-discard-${i}`,rank:'A',suit:'spades',pack:1,isJoker:false});
 
@@ -542,7 +558,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
 
   return (
     <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
-      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} />
+      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} info={<GameInfo situation={infoHints} />} />
       <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
       <DiscardEffects event={publicView.lastDiscard}/>
 
@@ -713,30 +729,19 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           <div className="hand-row">
           <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {isMyTurn && phase === 'must_draw' && availableActions?.canChop && <button onClick={actions.chop} className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">✋ CHOP</button>}
-            {isMyTurn && phase === 'must_draw' && config.chopObligatoire && availableActions?.canChop && <span className="text-purple-300 text-[10px] whitespace-nowrap">CHOP obligatoire</span>}
             {isMyTurn && phase === 'playing' && (<>
-              {chopMustOpen && <span className="text-amber-400 text-[11px] self-center whitespace-nowrap font-bold">✋ CHOP : vous devez ouvrir ou annuler</span>}
-              {gameState.turnState?.mandatoryChopCardId && !hasPlayedMandatoryChopCard(gameState) && <span className="text-purple-300 text-[11px] self-center whitespace-nowrap font-bold">La carte CHOP doit être jouée dans une combinaison</span>}
               {multiPlacements && <button onClick={handlePlaceAll} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0" data-place-all-combinations>
                 🃏 Poser les combinaisons ({multiPlacements.length})
               </button>}
               {detectedType && !multiPlacements && <button onClick={handleAutoPlace} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">🃏 Poser {getCombinationClassLabel({ id: 'preview', type: detectedType, cards: selCards, ownerId: hp.id })}{pendingJokerPlacement ? ` (Joker→${jokerPlacementLabel(pendingJokerPlacement)})` : ''}</button>}
-              {hp.status !== 'opened' && humanCombos.length > 0 && (() => {
-                const status = openingRequirements(gameState,hp.id).waived
-                  ? 'Équipier ouvert : ouverture sans seuil.'
-                  : openingStatusText({opened:false,naturalScore,vierge:viergeThreshold,suite:gameState.suite,total:liveTotal,hasCombos:true});
-                return status ? <span className="text-[10px] text-slate-300">{status}</span> : null;
-              })()}
               {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.confirmOpening} className="btn-primary px-3 py-1.5">Valider l’ouverture</button>}
               {[...gameState.tableCombinations,...draftHumanCombos].filter(combo => selCards.length > 0 && canPlayerRecoverJoker(gameState,hp.id,combo) && canRecoverJoker(combo, selCards)).map(combo => <button key={`recover-${combo.id}`} onClick={() => actions.recoverJokerAction(combo.id, selectedCards)} className="btn-primary px-3 py-1.5">Récupérer le Joker</button>)}
               {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.takeBack} className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Reprendre</button>}
               {returnableCarreIds.length > 0 && <button onClick={() => actions.returnCarre(returnableCarreIds[0])} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">📦 Rentrer le carré dans la base</button>}
-              {selCards.length >= 3 && !detectedType && !multiPlacements && <span className="text-red-400 text-[10px] self-center">Invalide</span>}
               {selectedCards.length === 1 && hp.hand.find(c => c.id === selectedCards[0])?.isJoker && <button onClick={() => actions.discardCard(selectedCards[0], false)} className="btn-danger text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">🃏 RJ</button>}
               {selectedCards.length >= MIN_LOCK_SIZE && <button onClick={lockSelection} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">🔒 Verrouiller la sélection ({selectedCards.length})</button>}
               {selectedCards.length > 0 && <button onClick={actions.clearSelection} className="btn-secondary text-xs px-2 py-1.5 flex-shrink-0">✕</button>}
             </>)}
-            {!isMyTurn && canReport && <span className="text-[10px] text-slate-400 whitespace-nowrap">Cliquez sur un nom adverse pour le signaler</span>}
           </div>
           <PlayerHand
             cards={orderedHand}

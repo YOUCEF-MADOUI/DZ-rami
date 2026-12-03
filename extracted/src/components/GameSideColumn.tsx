@@ -7,10 +7,12 @@ import { showSuite } from '@/game/ui/prefs';
  * (hidden by the "Afficher la SUITE" setting). `extra` holds the online
  * buttons (leave the table) and situational notices.
  */
-export default function GameSideColumn({ onMenu, onStats, suite, extra }: {
+export default function GameSideColumn({ onMenu, onStats, suite, info, extra }: {
   onMenu: () => void;
   onStats: () => void;
   suite: number;
+  /** The ⓘ button (1.4.1). */
+  info?: ReactNode;
   extra?: ReactNode;
 }) {
   const [visible] = useState(showSuite);
@@ -23,6 +25,7 @@ export default function GameSideColumn({ onMenu, onStats, suite, extra }: {
           SUITE <b className="text-amber-400">{suite}</b>
         </div>
       )}
+      {info}
       {extra}
     </div>
   );

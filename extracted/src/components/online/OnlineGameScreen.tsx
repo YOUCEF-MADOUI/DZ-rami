@@ -3,6 +3,8 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
+import GameInfo from "../GameInfo";
+import { situationHints } from "@/game/ui/hints";
 import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls from "../VoiceControls";
@@ -57,6 +59,8 @@ interface Props {
   onBack: () => void;
   onLeave: () => void;
   onClaimHost: () => void;
+  /** Connection details shown in the ⓘ panel (1.4.1). */
+  statusDetails?: string[];
 }
 interface HandView {
   order: string[];
@@ -70,6 +74,7 @@ export default function OnlineGameScreen({
   onBack,
   onLeave,
   onClaimHost,
+  statusDetails = [],
 }: Props) {
   const spectator = room.viewerRole === "spectator";
   const game = room.game!,
@@ -177,6 +182,18 @@ export default function OnlineGameScreen({
     selectionPlacements && selectionPlacements.length > 1
       ? selectionPlacements
       : null;
+  // 1.4.1: the help texts of the moment go to the ⓘ panel, not the action bar.
+  const myPlayTurn = mine && game.turnPhase === "playing";
+  const infoHints = situationHints({
+    chopMustOpen: myPlayTurn && !!game.chopMustOpen,
+    chopCardPending: myPlayTurn && !!game.chopPending,
+    chopObligatoire:
+      mine && game.turnPhase === "must_draw" && !!game.config.chopObligatoire && !!actions?.canChop,
+    openingStatus: null,
+    invalidSelection:
+      myPlayTurn && !game.myDraft.length && selection.length >= 3 && !detectedType && !multiPlacements,
+    canReport: !spectator && !mine && game.phase === "playing",
+  });
   const placeAll = async () => {
     if (!multiPlacements || !canPlay) return;
     for (const placement of multiPlacements) {
@@ -364,6 +381,7 @@ export default function OnlineGameScreen({
         onMenu={onBack}
         onStats={() => setScores(true)}
         suite={game.suite}
+        info={<GameInfo situation={infoHints} details={statusDetails} />}
         extra={
           !spectator && (
             <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
@@ -601,26 +619,8 @@ export default function OnlineGameScreen({
                 ✋ CHOP
               </button>
             )}
-            {mine &&
-              game.turnPhase === "must_draw" &&
-              game.config.chopObligatoire &&
-              actions?.canChop && (
-                <span className="text-purple-300 text-[10px] whitespace-nowrap">
-                  CHOP obligatoire
-                </span>
-              )}
             {mine && game.turnPhase === "playing" && (
               <>
-                {game.chopMustOpen && (
-                  <span className="text-amber-400 text-[11px] self-center whitespace-nowrap font-bold">
-                    ✋ CHOP : vous devez ouvrir ou annuler
-                  </span>
-                )}
-                {game.chopPending && (
-                  <span className="text-purple-300 text-[11px] self-center whitespace-nowrap font-bold">
-                    La carte CHOP doit être jouée dans une combinaison
-                  </span>
-                )}
                 {multiPlacements && (
                   <button
                     onClick={() => void placeAll()}
@@ -654,14 +654,6 @@ export default function OnlineGameScreen({
                       : ""}
                   </button>
                 )}
-                {!game.myDraft.length &&
-                  selection.length >= 3 &&
-                  !detectedType &&
-                  !multiPlacements && (
-                    <span className="text-red-400 text-[10px] self-center">
-                      Invalide
-                    </span>
-                  )}
                 {game.myDraft.length > 0 && (
                   <button
                     onClick={() => void act({ type: "confirmOpening" })}
@@ -740,11 +732,6 @@ export default function OnlineGameScreen({
                   </button>
                 )}
               </>
-            )}
-            {!mine && game.phase === "playing" && (
-              <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                Cliquez sur un nom adverse pour le signaler
-              </span>
             )}
           </div>
           <PlayerHand
