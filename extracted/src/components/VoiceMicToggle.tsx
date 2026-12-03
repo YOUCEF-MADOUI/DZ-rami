@@ -47,6 +47,12 @@ export default function VoiceMicToggle({ mesh }: { mesh: Pick<VoiceMesh, 'talk'>
     wanted.current = true;
     setOn(true);
     const result = await mesh.talk(true);
+    // Closed (tap, background, left the table) while the mic was opening:
+    // talk(false) was a no-op then, so release it now that it is open.
+    if (result !== 'denied' && !wanted.current) {
+      void meshRef.current.talk(false);
+      return;
+    }
     if (result === 'denied') {
       wanted.current = false;
       setOn(false);

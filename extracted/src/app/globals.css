@@ -651,6 +651,9 @@ body {
   }
   /* CHOP stays at the bottom, the other actions stack above it. */
   .game-layout .hand-row > [data-actions-left] {
+    /* 1.4.1: a wrapping column would push extra buttons into a hidden second
+       column; here the stack scrolls vertically instead. */
+    flex-wrap:nowrap;
     flex-direction:column-reverse; align-items:stretch; gap:3px; padding:3px 4px 6px;
     max-height:44vh; overflow-y:auto; overflow-x:hidden; width:min(150px,20vw);
   }

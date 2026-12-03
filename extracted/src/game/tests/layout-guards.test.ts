@@ -17,4 +17,8 @@ describe('layout guards', () => {
   it('PC and tablets keep CHOP and PIOCHER beside the hand', () => {
     expect(css).toMatch(/grid-template-areas:"left hand right"; justify-content:center/);
   });
+  it('landscape phones: the stacked actions scroll instead of wrapping into a hidden column', () => {
+    const landscape = css.split('@media (orientation: landscape) and (max-height: 500px)').slice(1).join('');
+    expect(landscape).toMatch(/\.game-layout \.hand-row > \[data-actions-left\] \{[^}]*flex-wrap:nowrap;/);
+  });
 });

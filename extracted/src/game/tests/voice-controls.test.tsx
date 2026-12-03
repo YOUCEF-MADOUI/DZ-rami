@@ -68,6 +68,29 @@ describe('VoiceMicToggle', () => {
     expect(mesh.talk).toHaveBeenLastCalledWith(false);
   });
 
+  it('closing while the mic is still opening releases it once it opens', async () => {
+    // Like VoiceMesh: talk(false) does nothing while the mic is still opening.
+    let resolve: () => void = () => {};
+    let opened = false;
+    let live = false;
+    const talk = vi.fn(async (on: boolean) => {
+      if (on) {
+        await new Promise<void>(r => { resolve = r; });
+        opened = true;
+        live = true;
+      } else if (opened) live = false;
+      return 'ok' as const;
+    });
+    mount(<VoiceMicToggle mesh={{ talk } as never} />);
+    await tap();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
+    hidden.mockRestore();
+    await act(async () => { resolve(); await new Promise(r => setTimeout(r, 0)); });
+    expect(live).toBe(false);
+    expect(micButton().textContent).toContain('🎤');
+  });
+
   it('a refused microphone shows 🎤🚫 and how to allow it', async () => {
     mount(<VoiceMicToggle mesh={fakeMesh('denied')} />);
     await tap();
