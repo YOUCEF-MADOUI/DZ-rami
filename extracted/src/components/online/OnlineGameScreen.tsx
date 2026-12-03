@@ -8,6 +8,7 @@ import { situationHints } from "@/game/ui/hints";
 import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls from "../VoiceControls";
+import VoiceMicToggle from "../VoiceMicToggle";
 import { useVoice } from "@/game/voice/useVoice";
 import { voicePeerIds } from "@/game/voice/peers";
 import { useGameSounds } from "@/game/audio/useGameSounds";
@@ -384,9 +385,12 @@ export default function OnlineGameScreen({
         info={<GameInfo situation={infoHints} details={statusDetails} />}
         extra={
           !spectator && (
-            <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
-              🚪 Quitter
-            </button>
+            <>
+              {voice && <VoiceMicToggle mesh={voice} />}
+              <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
+                🚪 <span className="side-label">Quitter</span>
+              </button>
+            </>
           )
         }
       />

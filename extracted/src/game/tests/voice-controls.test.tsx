@@ -1,8 +1,9 @@
-// "🎤 Parler" push-to-talk button, mute toggle and unavailable notices.
+// 1.4.1: 🎤 toggle in the top bar (tap on / tap off), mute toggle and unavailable notices.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import VoiceControls from '@/components/VoiceControls';
+import VoiceMicToggle from '@/components/VoiceMicToggle';
 import GameScreen from '@/components/GameScreen';
 import { DEFAULT_CONFIG, type GameConfig } from '../core/types';
 import { createInitialGameState, performDrawing, startNewRound } from '../core/engine';
@@ -29,30 +30,56 @@ function fakeMesh(result: 'ok' | 'denied' = 'ok') {
     othersMuted: () => muted,
   };
 }
-const talkButton = () => host!.querySelector('[data-voice-talk]') as HTMLButtonElement;
-const press = (type: string) => act(async () => { talkButton().dispatchEvent(new Event(type, { bubbles: true })); await Promise.resolve(); });
+const micButton = () => host!.querySelector('[data-voice-mic]') as HTMLButtonElement;
+const tap = () => act(async () => { micButton().click(); await Promise.resolve(); await Promise.resolve(); });
 
-describe('VoiceControls', () => {
-  it('holding the button talks (🔴) and releasing stops', async () => {
+describe('VoiceMicToggle', () => {
+  it('one tap opens the mic (🔴), another tap closes it', async () => {
     const mesh = fakeMesh();
-    mount(<VoiceControls mesh={mesh} unavailable={[]} />);
-    expect(talkButton().textContent).toContain('Parler');
-    await press('pointerdown');
+    mount(<VoiceMicToggle mesh={mesh} />);
+    expect(micButton().textContent).toContain('🎤');
+    expect(micButton().getAttribute('aria-pressed')).toBe('false');
+    await tap();
     expect(mesh.talk).toHaveBeenLastCalledWith(true);
-    expect(talkButton().textContent).toContain('🔴');
-    await press('pointerup');
+    expect(micButton().textContent).toContain('🔴');
+    expect(micButton().getAttribute('aria-pressed')).toBe('true');
+    await tap();
     expect(mesh.talk).toHaveBeenLastCalledWith(false);
-    expect(talkButton().textContent).toContain('Parler');
-    await press('pointerdown');
-    await press('pointercancel');
+    expect(micButton().textContent).toContain('🎤');
+  });
+
+  it('closes the mic when the app goes to the background', async () => {
+    const mesh = fakeMesh();
+    mount(<VoiceMicToggle mesh={mesh} />);
+    await tap();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
+    hidden.mockRestore();
+    expect(mesh.talk).toHaveBeenLastCalledWith(false);
+    expect(micButton().textContent).toContain('🎤');
+  });
+
+  it('closes the mic when leaving the table', async () => {
+    const mesh = fakeMesh();
+    mount(<VoiceMicToggle mesh={mesh} />);
+    await tap();
+    act(() => root!.unmount());
+    root = null;
     expect(mesh.talk).toHaveBeenLastCalledWith(false);
   });
 
   it('a refused microphone shows 🎤🚫 and how to allow it', async () => {
-    mount(<VoiceControls mesh={fakeMesh('denied')} unavailable={[]} />);
-    await press('pointerdown');
-    expect(talkButton().textContent).toContain('🎤🚫');
+    mount(<VoiceMicToggle mesh={fakeMesh('denied')} />);
+    await tap();
+    expect(micButton().textContent).toContain('🎤🚫');
     expect(host!.textContent).toContain('micro');
+  });
+});
+
+describe('VoiceControls', () => {
+  it('has no hold-to-talk button any more', () => {
+    mount(<VoiceControls mesh={fakeMesh()} unavailable={[]} />);
+    expect(host!.querySelector('[data-voice-talk]')).toBeNull();
   });
 
   it('mutes and unmutes the other players', () => {
