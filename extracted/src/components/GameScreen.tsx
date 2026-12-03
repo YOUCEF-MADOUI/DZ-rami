@@ -30,6 +30,7 @@ import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
 import GameSideColumn from './GameSideColumn';
+import { primaryAction } from '@/game/ui/primary-action';
 import TableZoom, { TableZoomToggle } from './TableZoom';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
@@ -378,6 +379,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const isMyTurn = cp.id === hp.id;
   const phase = gameState.turnState?.phase || 'waiting';
   const canAct = isMyTurn && phase === 'playing' && !dealing && !awaitingPass;
+  const mainAction = primaryAction({ mine: isMyTurn, phase, canCancelChop: !!availableActions?.canCancelChop, selectedCount: selectedCards.length });
   // Reporting targets EVERY other player, at any moment of the round.
   const reportableIds = availableActions?.reportablePlayerIds ?? [];
   const canReport = Boolean(availableActions?.canReportFault);
@@ -709,13 +711,12 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           {/* 1.4.0 bottom row: CHOP and contextual actions on the left of the hand,
               PIOCHER / DÉFAUSSER on the right. Same buttons, same conditions. */}
           <div className="hand-row">
-          <div data-actions-left className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto items-center">
+          <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {isMyTurn && phase === 'must_draw' && availableActions?.canChop && <button onClick={actions.chop} className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">✋ CHOP</button>}
             {isMyTurn && phase === 'must_draw' && config.chopObligatoire && availableActions?.canChop && <span className="text-purple-300 text-[10px] whitespace-nowrap">CHOP obligatoire</span>}
             {isMyTurn && phase === 'playing' && (<>
               {chopMustOpen && <span className="text-amber-400 text-[11px] self-center whitespace-nowrap font-bold">✋ CHOP : vous devez ouvrir ou annuler</span>}
               {gameState.turnState?.mandatoryChopCardId && !hasPlayedMandatoryChopCard(gameState) && <span className="text-purple-300 text-[11px] self-center whitespace-nowrap font-bold">La carte CHOP doit être jouée dans une combinaison</span>}
-              {availableActions?.canCancelChop && <button onClick={actions.cancelChop} className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Annuler CHOP</button>}
               {multiPlacements && <button onClick={handlePlaceAll} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0" data-place-all-combinations>
                 🃏 Poser les combinaisons ({multiPlacements.length})
               </button>}
@@ -753,7 +754,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onCardDragEnd={canAct ? onCardDragEnd : undefined}
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />
           <div data-actions-right className="hand-actions-right flex items-center gap-1.5 p-1.5">
-            {isMyTurn && phase === 'must_draw' && (
+            {mainAction === 'draw' && (
               /* PIOCHER — the button that becomes DÉFAUSSER, same slot, same size. */
               <button
                 onClick={actions.draw}
@@ -762,7 +763,11 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
                 📥 Piocher
               </button>
             )}
-            {isMyTurn && phase === 'playing' && (
+            {mainAction === 'cancelChop' && (
+              /* After a CHOP and until a card is selected: ANNULER CHOP in the same slot. */
+              <button onClick={actions.cancelChop} className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Annuler CHOP</button>
+            )}
+            {mainAction === 'discard' && (
               /* DÉFAUSSER — exactly where PIOCHER was. No second discard button. */
               <button
                 onClick={handleDiscard}

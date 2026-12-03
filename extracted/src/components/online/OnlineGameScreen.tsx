@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
+import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls from "../VoiceControls";
 import { useVoice } from "@/game/voice/useVoice";
@@ -152,6 +153,12 @@ export default function OnlineGameScreen({
       game.phase === "playing",
     canPlay = mine && !disabled && game.turnPhase === "playing",
     actions = game.actions;
+  const mainAction = primaryAction({
+    mine,
+    phase: game.turnPhase ?? "",
+    canCancelChop: !!actions?.canCancelChop,
+    selectedCount: selection.length,
+  });
   /** Same derivations as the local screen, from the authoritative server state. */
   const detectedType =
     selectedIds.length >= 3 ? detectCombinationType(selection) : null;
@@ -585,7 +592,7 @@ export default function OnlineGameScreen({
           {/* 1.4.0 bottom row, identical to the local screen: CHOP and contextual
               actions on the left of the hand, PIOCHER / DÉFAUSSER on the right. */}
           <div className="hand-row">
-          <div data-actions-left className="hand-actions flex gap-1.5 p-1.5 overflow-x-auto items-center">
+          <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {mine && game.turnPhase === "must_draw" && actions?.canChop && (
               <button
                 onClick={() => void act({ type: "chop" })}
@@ -613,14 +620,6 @@ export default function OnlineGameScreen({
                   <span className="text-purple-300 text-[11px] self-center whitespace-nowrap font-bold">
                     La carte CHOP doit être jouée dans une combinaison
                   </span>
-                )}
-                {actions?.canCancelChop && (
-                  <button
-                    onClick={() => void act({ type: "cancelChop" })}
-                    className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0"
-                  >
-                    ↩️ Annuler CHOP
-                  </button>
                 )}
                 {multiPlacements && (
                   <button
@@ -843,7 +842,7 @@ export default function OnlineGameScreen({
             }}
           />
           <div data-actions-right className="hand-actions-right flex items-center gap-1.5 p-1.5">
-            {mine && game.turnPhase === "must_draw" && (
+            {mainAction === "draw" && (
               <button
                 onClick={() => void act({ type: "draw" })}
                 disabled={!actions?.canDraw}
@@ -852,7 +851,15 @@ export default function OnlineGameScreen({
                 📥 Piocher
               </button>
             )}
-            {mine && game.turnPhase === "playing" && (
+            {mainAction === "cancelChop" && (
+              <button
+                onClick={() => void act({ type: "cancelChop" })}
+                className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0"
+              >
+                ↩️ Annuler CHOP
+              </button>
+            )}
+            {mainAction === "discard" && (
               <button
                 onClick={() =>
                   selection.length === 1 &&
