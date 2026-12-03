@@ -713,3 +713,6 @@ body {
 .online-toast { position:absolute; left:50%; top:calc(100% + 4px); transform:translateX(-50%); z-index:70; width:max-content; max-width:min(92vw,420px);
   padding:6px 10px; border-radius:10px; background:#7f1d1d; color:#fff1f2; font-size:12px; box-shadow:0 6px 20px rgba(0,0,0,.45); }
 .online-toast-info { background:#0c4a6e; color:#e0f2fe; top:calc(100% + 40px); }
+
+/* ── 1.4.1: the magnifier shows only the combinations and the hand ──────── */
+.discard-dock[data-zoom-hidden] { display:none !important; }

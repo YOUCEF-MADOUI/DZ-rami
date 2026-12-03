@@ -531,6 +531,7 @@ export default function OnlineGameScreen({
       <div
         data-discard-zone="true"
         data-discard-hub
+        data-zoom-hidden={tableZoom || undefined}
         aria-label="Défausse au-dessus de la main"
         className="discard-dock relative z-20 flex w-full items-center justify-center gap-1 sm:gap-3 rounded-2xl border-2 px-1 transition-colors border-amber-900/70 bg-slate-950/65"
       >

@@ -97,3 +97,16 @@ describe('single magnifier', () => {
     expect(q('[data-table-zoom]')).toBeNull();
   });
 });
+
+describe('1.4.1 magnifier shows only the combinations and the hand', () => {
+  it('hides the discard while it is open, and brings it back on close', () => {
+    mount(tableState());
+    expect(q('.discard-dock:not([data-zoom-hidden])')).toBeTruthy();
+    click(q('[data-table-zoom-toggle]'));
+    expect(q('[data-table-zoom]')).toBeTruthy();
+    expect(q('.discard-dock:not([data-zoom-hidden])')).toBeNull();
+    expect(q('.hand-fan')).toBeTruthy();
+    click(q('[data-table-zoom-toggle]'));
+    expect(q('.discard-dock:not([data-zoom-hidden])')).toBeTruthy();
+  });
+});

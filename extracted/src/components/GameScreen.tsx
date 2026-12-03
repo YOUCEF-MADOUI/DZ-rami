@@ -690,6 +690,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           {/* The discard dock sits immediately above the local hand controls. */}
           <div
             data-discard-zone="true" data-discard-hub
+            data-zoom-hidden={tableZoom || undefined}
             onDragOver={canAct ? onTableDragOver : undefined}
             onDragLeave={canAct ? onTableDragLeave : undefined}
             onDrop={canAct ? onTableDrop : undefined}
