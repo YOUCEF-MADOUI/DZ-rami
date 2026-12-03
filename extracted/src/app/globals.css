@@ -750,3 +750,16 @@ body {
     justify-content:center;
   }
 }
+
+/* ── 1.5.0: landscape home screen — logo on the left, buttons on the right ──
+   (scrolling if a very short screen still cannot hold them all), so
+   « Paramètres » and « Partager le jeu » are always reachable. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .home-screen { flex-direction: row; gap: 2rem; padding: 12px 24px; }
+  .home-screen .home-logo { margin-bottom: 0; flex-shrink: 0; }
+  .home-screen .home-logo .text-6xl { font-size: 2.5rem; line-height: 1; margin-bottom: 4px; }
+  .home-screen .home-logo h1 { font-size: 2.25rem; }
+  [data-home-actions] { max-height: 100%; overflow-y: auto; padding-block: 4px; }
+  [data-home-actions] > button { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+  .home-screen .home-footer { display: none; }
+}

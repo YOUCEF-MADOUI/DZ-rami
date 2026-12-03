@@ -167,9 +167,9 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onSh
   }
 
   return (
-    <div className="h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-slate-900 via-emerald-950 to-slate-900">
+    <div className="home-screen h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-slate-900 via-emerald-950 to-slate-900">
       {/* Logo/Title */}
-      <div className="text-center mb-10">
+      <div className="home-logo text-center mb-10">
         <div className="text-6xl mb-3">🃏</div>
         <h1 className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-yellow-200">
           DZ-rami
@@ -180,7 +180,7 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onSh
       </div>
 
       {/* Menu Buttons */}
-      <div className="w-full max-w-xs space-y-3">
+      <div data-home-actions className="w-full max-w-xs space-y-3">
         {onResume&&<button onClick={onResume} className="btn-primary w-full py-3">▶ Continuer la partie solo</button>}
         <button
           onClick={() => setMode('solo')}
@@ -217,7 +217,7 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onSh
         )}
       </div>
 
-      <p className="text-xs text-slate-500 mt-8 text-center">
+      <p className="home-footer text-xs text-slate-500 mt-8 text-center">
         2 paquets · 108 cartes · 4 Jokers
       </p>
     </div>
