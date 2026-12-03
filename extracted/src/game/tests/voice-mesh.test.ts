@@ -3,6 +3,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { VoiceMesh } from '../voice/mesh';
 
 type Handler = ((e?: unknown) => void) | null;
+/** Transceiver pairing like a real browser (JSEP, measured in Chrome): one
+ *  added with addTransceiver is never reused for a remote offer's m-line. */
+class FakeTransceiver {
+  mid: string | null = null;
+  sender = { track: null as unknown, replaceTrack: vi.fn(async (t: unknown) => { this.sender.track = t; }) };
+  receiver: { track: { kind: string } };
+  constructor(public kind: string, public direction: string) { this.receiver = { track: { kind } }; }
+}
 class FakePC {
   static all: FakePC[] = [];
   localDescription: { type: string; sdp: string } | null = null;
@@ -15,13 +23,43 @@ class FakePC {
   oniceconnectionstatechange: Handler = null;
   closed = false;
   offers = 0;
-  sender = { track: null as unknown, replaceTrack: vi.fn(async (t: unknown) => { this.sender.track = t; }) };
+  transceivers: FakeTransceiver[] = [];
+  /** Directions the remote side answered with, per m-line (offerer side). */
+  answered: string[] = [];
   constructor(public cfg: unknown, private fail = false) { FakePC.all.push(this); }
-  addTransceiver() { return { sender: this.sender }; }
-  async createOffer() { this.offers++; return { type: 'offer', sdp: `offer${this.offers}` }; }
-  async createAnswer() { return { type: 'answer', sdp: 'answer' }; }
+  addTransceiver(kind: string, init?: { direction?: string }) {
+    const t = new FakeTransceiver(kind, init?.direction ?? 'sendrecv');
+    this.transceivers.push(t);
+    return t;
+  }
+  getTransceivers() { return this.transceivers; }
+  private bound(kind: string) { return this.transceivers.find(t => t.kind === kind && t.mid !== null) ?? this.transceivers.find(t => t.kind === kind); }
+  /** The sender that really reaches the other side for this kind. */
+  get sender() { return this.bound('audio')?.sender ?? { track: null, replaceTrack: vi.fn() }; }
+  get videoSender() { return this.bound('video')?.sender ?? { track: null, replaceTrack: vi.fn() }; }
+  async createOffer() {
+    this.offers++;
+    this.transceivers.forEach((t, i) => { t.mid ??= String(i); });
+    return { type: 'offer', sdp: `offer${this.offers}|${this.transceivers.map(t => t.kind).join(',')}` };
+  }
+  async createAnswer() {
+    const lines = this.transceivers.filter(t => t.mid !== null).sort((x, y) => Number(x.mid) - Number(y.mid));
+    return { type: 'answer', sdp: `answer|${lines.map(t => t.direction).join(',')}` };
+  }
   async setLocalDescription(d: { type: string; sdp: string }) { this.localDescription = d; this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable'; this.maybeConnect(); }
-  async setRemoteDescription(d: { type: string; sdp: string }) { this.remoteDescription = d; this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable'; this.maybeConnect(); }
+  async setRemoteDescription(d: { type: string; sdp: string }) {
+    if (d.type === 'offer') {
+      (d.sdp.split('|')[1] ?? '').split(',').filter(Boolean).forEach((kind, i) => {
+        if (this.transceivers.some(t => t.mid === String(i))) return;
+        const t = new FakeTransceiver(kind, 'recvonly');
+        t.mid = String(i);
+        this.transceivers.push(t);
+      });
+    } else this.answered = (d.sdp.split('|')[1] ?? '').split(',');
+    this.remoteDescription = d;
+    this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable';
+    this.maybeConnect();
+  }
   level = 0;
   async getStats() { return new Map([['in', { type: 'inbound-rtp', kind: 'audio', audioLevel: this.level }]]); }
   async addIceCandidate(c: unknown) { if (!this.remoteDescription) throw new Error('no remote description'); this.candidates.push(c); }
@@ -37,24 +75,29 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
 
 /** Two meshes wired to each other through `send`. */
-function pair(opts: { fail?: boolean; micDenied?: boolean } = {}) {
+function pair(opts: { fail?: boolean; micDenied?: boolean; camDenied?: boolean } = {}) {
   FakePC.all = [];
   const meshes: Record<string, VoiceMesh> = {};
   const mic = { getTracks: () => [track], getAudioTracks: () => [track] };
   const track = { enabled: true, stop: vi.fn() };
   const getMic = vi.fn(async () => { if (opts.micDenied) throw new DOMException('denied', 'NotAllowedError'); return mic as unknown as MediaStream; });
+  const camTrack = { kind: 'video', enabled: true, stop: vi.fn() };
+  const cam = { getTracks: () => [camTrack], getVideoTracks: () => [camTrack] };
+  const getCam = vi.fn(async () => { if (opts.camDenied) throw new DOMException('denied', 'NotAllowedError'); return cam as unknown as MediaStream; });
   const make = (selfId: string) => new VoiceMesh({
     selfId,
     send: (to, data) => { void meshes[to]?.receive(selfId, data); },
     iceServers: async () => [{ urls: 'stun:stun.cloudflare.com:3478' }],
     createPeer: (cfg) => new FakePC(cfg, opts.fail) as unknown as RTCPeerConnection,
     getMic,
+    getCam,
     onChange: () => {},
     createAudio: () => ({ muted: false, srcObject: null, play: async () => {} }) as unknown as HTMLAudioElement,
   });
   meshes['player-1'] = make('player-1');
   meshes['player-2'] = make('player-2');
-  return { a: meshes['player-1'], b: meshes['player-2'], getMic, track };
+  meshes['player-3'] = make('player-3');
+  return { a: meshes['player-1'], b: meshes['player-2'], c: meshes['player-3'], getMic, track, getCam, cam, camTrack };
 }
 
 describe('VoiceMesh', () => {
@@ -197,6 +240,72 @@ describe('VoiceMesh', () => {
     await settle();
     expect(t.a.state('player-2')).toBe('connected');
     vi.useRealTimers();
+  });
+});
+
+describe('VoiceMesh both ways and camera (1.5.0)', () => {
+  const connect = async (t: ReturnType<typeof pair>) => {
+    t.a.setPeers(['player-2']);
+    t.b.setPeers(['player-1']);
+    await settle();
+  };
+  const offererPc = () => FakePC.all.find(pc => pc.offers > 0)!;
+  const answererPc = () => FakePC.all.find(pc => pc.remoteDescription?.type === 'offer')!;
+
+  it('the answering player is heard too: its answer sends audio and video', async () => {
+    const t = pair();
+    await connect(t);
+    expect(offererPc().answered).toEqual(['sendrecv', 'sendrecv']);
+    await t.b.talk(true);
+    expect(answererPc().sender.track).toBe(t.track);
+  });
+
+  it('camera(true) asks once and sends the camera on every connection, also later ones', async () => {
+    const t = pair();
+    await connect(t);
+    expect(await t.a.camera(true)).toBe('ok');
+    expect(offererPc().videoSender.track).toBe(t.camTrack);
+    expect(t.a.localVideo()).toBe(t.cam);
+    t.a.setPeers(['player-2', 'player-3']);
+    t.c.setPeers(['player-1']);
+    await settle();
+    const toC = FakePC.all.find(pc => pc !== offererPc() && pc.offers > 0)!;
+    expect(toC.videoSender.track).toBe(t.camTrack);
+    await t.a.camera(true);
+    expect(t.getCam).toHaveBeenCalledTimes(1);
+  });
+
+  it('the answering player can send its camera too', async () => {
+    const t = pair();
+    await connect(t);
+    expect(await t.b.camera(true)).toBe('ok');
+    expect(answererPc().videoSender.track).toBe(t.camTrack);
+  });
+
+  it('camera(false) stops sending and releases the camera', async () => {
+    const t = pair();
+    await connect(t);
+    await t.a.camera(true);
+    await t.a.camera(false);
+    expect(offererPc().videoSender.track).toBeNull();
+    expect(t.camTrack.stop).toHaveBeenCalled();
+    expect(t.a.localVideo()).toBeNull();
+  });
+
+  it('a refused camera answers "denied"', async () => {
+    const t = pair({ camDenied: true });
+    await connect(t);
+    expect(await t.a.camera(true)).toBe('denied');
+    expect(offererPc().videoSender.track).toBeNull();
+  });
+
+  it('keeps the received video of each player apart from the audio', async () => {
+    const t = pair();
+    await connect(t);
+    const stream = { id: 'remote-video' } as unknown as MediaStream;
+    offererPc().ontrack?.({ track: { kind: 'video' }, streams: [stream] });
+    expect(t.a.videoStream('player-2')).toBe(stream);
+    expect(t.a.videoStream('player-3')).toBeNull();
   });
 });
 

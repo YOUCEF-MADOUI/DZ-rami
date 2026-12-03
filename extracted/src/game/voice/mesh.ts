@@ -1,5 +1,5 @@
 /**
- * Push-to-talk voice between the players of one online table: one WebRTC
+ * Voice (and 1.5.0 camera) between the players of one online table: one WebRTC
  * connection per other player (5 at most). The voice goes phone to phone,
  * or through Cloudflare's TURN relay when a direct link is impossible; the
  * game server only relays the short signalling messages (`rtc` command).
@@ -12,6 +12,12 @@
  *  - an offer is authoritative: it replaces any older connection;
  *  - ICE candidates that arrive early are queued until they can be applied;
  *  - a failed connection is retried with a growing delay.
+ *
+ * 1.5.0: optional camera on the same connections (a video transceiver next to
+ * the audio one, the camera attached with replaceTrack: no renegotiation).
+ * The answering side takes over the transceivers created by the offer and
+ * sets them to send too (a transceiver it added itself would never be paired
+ * with the offer, and its voice would not reach the other player).
  */
 export type PeerState = "connecting" | "connected" | "unavailable";
 
@@ -21,6 +27,8 @@ export interface VoiceDeps {
   iceServers(): Promise<RTCIceServer[]>;
   createPeer(cfg: RTCConfiguration): RTCPeerConnection;
   getMic(): Promise<MediaStream>;
+  /** 1.5.0: the front camera, small (see CAMERA_CONSTRAINTS). */
+  getCam?: () => Promise<MediaStream>;
   onChange(): void;
   createAudio?: () => HTMLAudioElement;
 }
@@ -29,6 +37,10 @@ interface Peer {
   pc: RTCPeerConnection;
   state: PeerState;
   sender: RTCRtpSender | null;
+  videoSender: RTCRtpSender | null;
+  /** Camera of that player, while frames arrive. */
+  video: MediaStream | null;
+  videoLive: boolean;
   audio: HTMLAudioElement | null;
   timer: ReturnType<typeof setTimeout>;
   speaking: boolean;
@@ -44,6 +56,12 @@ const RETRY_MS = [5_000, 10_000, 20_000, 60_000];
 export const MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   video: false,
+};
+
+/** 1.5.0: small video, about 1 MB per minute. */
+export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
+  video: { width: 160, height: 120, frameRate: 15, facingMode: "user" },
+  audio: false,
 };
 
 type Signal = { n?: string; hello?: boolean; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
@@ -67,6 +85,7 @@ export class VoiceMesh {
   private retries = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>();
   private nonce = randomNonce();
   private mic: MediaStream | null = null;
+  private cam: MediaStream | null = null;
   private ice: Promise<RTCIceServer[]> | null = null;
   private muted = false;
   private closed = false;
@@ -116,11 +135,17 @@ export class VoiceMesh {
     const iceServers = await this.servers();
     if (this.closed || !this.wanted.has(id)) return null;
     const pc = this.deps.createPeer({ iceServers });
-    const transceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+    // The offerer creates the audio and video lines; the answerer adopts them
+    // when the offer arrives (adopt), so both sides send.
+    const audioLine = this.offerer(id) ? pc.addTransceiver("audio", { direction: "sendrecv" }) : null;
+    const videoLine = this.offerer(id) ? pc.addTransceiver("video", { direction: "sendrecv" }) : null;
     const peer: Peer = {
       pc,
       state: "connecting",
-      sender: transceiver?.sender ?? null,
+      sender: audioLine?.sender ?? null,
+      videoSender: videoLine?.sender ?? null,
+      video: null,
+      videoLive: false,
       audio: null,
       timer: setTimeout(() => this.setState(id, "unavailable"), CONNECT_TIMEOUT_MS),
       speaking: false,
@@ -128,13 +153,21 @@ export class VoiceMesh {
     };
     this.early.delete(id);
     this.peers.set(id, peer);
-    const micTrack = this.mic?.getAudioTracks()[0];
-    if (micTrack && peer.sender) void peer.sender.replaceTrack(micTrack);
+    this.attach(peer);
     pc.onicecandidate = (e) => {
       if (this.peers.get(id) !== peer || !e.candidate) return;
       this.signal(id, { candidate: typeof e.candidate.toJSON === "function" ? e.candidate.toJSON() : e.candidate });
     };
     pc.ontrack = (e) => {
+      if (e.track?.kind === "video") {
+        peer.video = e.streams[0] ?? new MediaStream([e.track]);
+        peer.videoLive = !e.track.muted;
+        // No frames (camera off on the other side): the tile shows the initial.
+        e.track.addEventListener?.("mute", () => { peer.videoLive = false; this.deps.onChange(); });
+        e.track.addEventListener?.("unmute", () => { peer.videoLive = true; this.deps.onChange(); });
+        this.deps.onChange();
+        return;
+      }
       const audio = peer.audio ?? (this.deps.createAudio ? this.deps.createAudio() : document.createElement("audio"));
       audio.autoplay = true;
       audio.muted = this.muted;
@@ -150,6 +183,25 @@ export class VoiceMesh {
     };
     this.deps.onChange();
     return peer;
+  }
+
+  /** Our microphone and camera tracks on this connection's senders. */
+  private attach(peer: Peer) {
+    const micTrack = this.mic?.getAudioTracks()[0];
+    if (micTrack && peer.sender) void peer.sender.replaceTrack(micTrack);
+    const camTrack = this.cam?.getVideoTracks()[0];
+    if (camTrack && peer.videoSender) void peer.videoSender.replaceTrack(camTrack);
+  }
+
+  /** Answerer: take over the lines of the offer and send on them too. */
+  private adopt(peer: Peer) {
+    for (const t of peer.pc.getTransceivers?.() ?? []) {
+      if (t.mid === null) continue;
+      t.direction = "sendrecv";
+      if (t.receiver.track.kind === "audio") peer.sender ??= t.sender;
+      else if (t.receiver.track.kind === "video") peer.videoSender ??= t.sender;
+    }
+    this.attach(peer);
   }
 
   private async offer(id: string, peer: Peer) {
@@ -246,6 +298,7 @@ export class VoiceMesh {
       // already closed
     }
     if (peer.audio) peer.audio.srcObject = null;
+    peer.video = null;
     this.peers.delete(id);
     this.deps.onChange();
   }
@@ -280,6 +333,7 @@ export class VoiceMesh {
         const peer = await this.open(from);
         if (!peer) return;
         await peer.pc.setRemoteDescription(signal.sdp);
+        this.adopt(peer);
         await this.flush(peer);
         const answer = await peer.pc.createAnswer();
         await peer.pc.setLocalDescription(answer);
@@ -328,6 +382,44 @@ export class VoiceMesh {
     return "ok";
   }
 
+  /** 1.5.0: camera on/off. The camera is requested on the first "on" only, and released on "off". */
+  async camera(on: boolean): Promise<"ok" | "denied"> {
+    if (on) {
+      if (!this.cam) {
+        if (!this.deps.getCam) return "denied";
+        try {
+          this.cam = await this.deps.getCam();
+        } catch {
+          return "denied";
+        }
+        if (this.closed) {
+          for (const track of this.cam.getTracks()) track.stop();
+          this.cam = null;
+          return "ok";
+        }
+      }
+      const track = this.cam.getVideoTracks()[0] ?? null;
+      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(track);
+    } else if (this.cam) {
+      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(null);
+      for (const track of this.cam.getTracks()) track.stop();
+      this.cam = null;
+    }
+    this.deps.onChange();
+    return "ok";
+  }
+
+  /** Our own camera (preview), null when off. */
+  localVideo(): MediaStream | null {
+    return this.cam;
+  }
+
+  /** Camera of that player while it sends, else null. */
+  videoStream(id: string): MediaStream | null {
+    const peer = this.peers.get(id);
+    return peer?.videoLive ? peer.video : null;
+  }
+
   muteOthers(on: boolean): void {
     this.muted = on;
     for (const peer of this.peers.values()) if (peer.audio) peer.audio.muted = on;
@@ -348,5 +440,7 @@ export class VoiceMesh {
     for (const id of [...this.peers.keys()]) this.drop(id, true);
     for (const track of this.mic?.getTracks() ?? []) track.stop();
     this.mic = null;
+    for (const track of this.cam?.getTracks() ?? []) track.stop();
+    this.cam = null;
   }
 }

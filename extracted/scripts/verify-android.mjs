@@ -47,7 +47,7 @@ check("webDir identique côté natif", embedded.webDir === capacitor.webDir);
 /* --- Manifeste -------------------------------------------------------------- */
 const manifest = read("android", "app", "src", "main", "AndroidManifest.xml");
 check("Permission Internet déclarée", manifest.includes("android.permission.INTERNET"));
-check("Aucune permission sensible inutile", !/READ_CONTACTS|CAMERA|ACCESS_FINE_LOCATION|READ_EXTERNAL/.test(manifest));
+check("Aucune permission sensible inutile", !/READ_CONTACTS|ACCESS_FINE_LOCATION|READ_EXTERNAL/.test(manifest));
 check("Activité principale exportée", /android:name="\.MainActivity"[\s\S]*?android:exported="true"/.test(manifest));
 check("Icône ronde déclarée", manifest.includes('android:roundIcon="@mipmap/ic_launcher_round"'));
 check("Thème de lancement (splash)", manifest.includes("@style/AppTheme.NoActionBarLaunch"));
@@ -92,7 +92,9 @@ check("Installateur ouvert via le FileProvider", updater.includes(".fileprovider
 
 /* --- Voix en ligne (1.4.0) --------------------------------------------------- */
 check("Permission micro pour la voix", manifest.includes("android.permission.RECORD_AUDIO") && manifest.includes("android.permission.MODIFY_AUDIO_SETTINGS"));
-check("Pas de permission caméra", !manifest.includes("android.permission.CAMERA"));
+/* --- Caméra en ligne (1.5.0) ---------------------------------------------------- */
+check("Permission caméra pour la vidéo", manifest.includes("android.permission.CAMERA"));
+check("Caméra facultative (installable sans caméra)", /android\.hardware\.camera"\s+android:required="false"/.test(manifest));
 
 const lines = [...checks.map(label => `✅ ${label}`), ...problems.map(label => `❌ ${label}`)];
 console.log(lines.join("\n"));

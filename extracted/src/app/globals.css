@@ -763,3 +763,31 @@ body {
   [data-home-actions] > button { padding-top: 0.6rem; padding-bottom: 0.6rem; }
   .home-screen .home-footer { display: none; }
 }
+
+/* ── 1.5.0: camera thumbnails side by side along the top of the table ───── */
+.video-strip { display:flex; justify-content:center; gap:6px; overflow-x:auto; padding:2px 4px; flex-shrink:0; }
+.video-tile { position:relative; flex:0 0 auto; width:76px; margin:0; border-radius:8px; overflow:hidden; background:#0f172a; border:1px solid #334155; }
+.video-tile video, .video-tile .video-initial { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; }
+.video-tile .video-mirrored { transform:scaleX(-1); }
+.video-tile .video-initial { display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:900; color:#fbbf24; }
+.video-tile figcaption { position:absolute; left:0; right:0; bottom:0; padding:0 3px; font-size:9px; line-height:13px; color:#fff; background:#0009; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.video-tile .video-unavailable { display:block; white-space:normal; font-size:8px; line-height:10px; color:#fcd34d; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .video-strip { padding:0 4px; gap:4px; }
+  .video-tile { width:56px; }
+  .video-tile .video-initial { font-size:16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* 1.5.0 side column: with 🎤 and 📷 it no longer fits as one column on a
+     short phone; two buttons per row (Menu across), labels hidden but Menu. */
+  .game-layout > .game-side { display:grid; grid-template-columns:1fr 1fr; gap:3px; align-content:start; }
+  .game-layout > .game-side > [data-side-menu] { grid-column:1 / -1; }
+  .game-layout > .game-side .side-btn { min-height:30px; padding-inline:2px; }
+  .game-layout > .game-side .side-label { display:none; }
+  .game-layout > .game-side [data-side-menu] .side-label { display:inline; }
+  .game-layout > .game-side [data-side-suite] { padding-inline:2px; font-size:10px; display:flex; flex-direction:column; justify-content:center; line-height:1.1; }
+  /* Camera strip beside the banners instead of above them (one short row). */
+  .game-layout > .game-notices { display:flex; flex-wrap:wrap; align-items:center; gap:3px; }
+  .game-layout > .game-notices > * { flex:1 1 260px; min-width:0; }
+  .game-layout > .game-notices > .video-strip { flex:0 0 auto; }
+}

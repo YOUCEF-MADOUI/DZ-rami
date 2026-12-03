@@ -12,6 +12,8 @@ import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls from "../VoiceControls";
 import VoiceMicToggle from "../VoiceMicToggle";
+import CameraToggle from "../CameraToggle";
+import VideoStrip from "../VideoStrip";
 import { useVoice } from "@/game/voice/useVoice";
 import { voicePeerIds } from "@/game/voice/peers";
 import { useGameSounds } from "@/game/audio/useGameSounds";
@@ -390,6 +392,7 @@ export default function OnlineGameScreen({
           !spectator && (
             <>
               {voice && <VoiceMicToggle mesh={voice} />}
+              {voice && <CameraToggle mesh={voice} />}
               <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
                 🚪 <span className="side-label">Quitter</span>
               </button>
@@ -398,6 +401,13 @@ export default function OnlineGameScreen({
         }
       />
       <div className="game-notices">
+      {voice && (
+        <VideoStrip
+          mesh={voice}
+          viewerId={room.viewerId}
+          players={room.members.filter((m) => !m.bot).map((m) => ({ id: m.playerId, name: m.name }))}
+        />
+      )}
       <WifiNotice />
       {spectator && (
         <div

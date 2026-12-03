@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getAppChannel, onAppChannelChange } from '../online/app-channel';
 import { apiBase } from '../online/api-base';
 import { sessionToken } from '../online/client';
-import { MIC_CONSTRAINTS, VoiceMesh } from './mesh';
+import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS, VoiceMesh } from './mesh';
 
 const STUN_ONLY: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 
@@ -51,6 +51,7 @@ export function useVoice(enabled: boolean, selfId: string, peers: string[]): Voi
       iceServers: fetchIceServers,
       createPeer: (cfg) => new RTCPeerConnection(cfg),
       getMic: () => navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS),
+      getCam: () => navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS),
       onChange: () => setVersion((n) => n + 1),
     });
     const off = channel.onRtc((from, data) => void m.receive(from, data));
