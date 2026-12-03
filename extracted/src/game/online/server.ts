@@ -22,6 +22,7 @@ import { withDeckRandom } from "../core/deck";
 import { TOKEN_PATTERN } from "./protocol";
 import {
   diffStore,
+  isBot,
   type Member,
   type OnlinePersistence,
   type Room,
@@ -38,6 +39,8 @@ import type { OnlineSnapshot, RoomSummary, RoomView } from "./protocol";
 const PRESENCE_MS = 15000;
 /** A never-started table with nobody connected is abandoned after this delay. */
 const ABANDONED_LOBBY_MS = 90000;
+/** 1.5.0: a table (started or not) whose humans are all away this long is deleted. */
+const HUMANS_GONE_MS = 300000;
 /** Session lifetime after the last saved activity. */
 const SESSION_MS = 30 * 86400000;
 /** A session that never took a name is forgotten after this idle time. */
@@ -160,6 +163,7 @@ function restoreReferences(state: GameState) {
 }
 export class OnlineService {
   private data: Store = { version: 1, sessions: {}, rooms: {} };
+  private readonly bootedAt: number;
   private seen = new Map<string, number>();
   private streams = new Map<string, number>();
   private limits = new Map<string, { at: number; count: number }>();
@@ -169,6 +173,8 @@ export class OnlineService {
     private now = () => Date.now(),
     options: { retentionMinutes?: number } = {},
   ) {
+    // Presence lives in memory: after a restart everybody gets the full delay to come back.
+    this.bootedAt = now();
     this.retentionMinutes = Math.max(
       5,
       Math.min(10080, options.retentionMinutes || 1440),
@@ -226,7 +232,13 @@ export class OnlineService {
       !this.present(room) &&
       this.now() - last > ABANDONED_LOBBY_MS;
     const expired = this.now() - last > this.retentionMinutes * 60000;
-    return empty || abandoned || expired;
+    // Robots (1.5.0) never count as seen: only humans keep a table alive.
+    const humansLast = Math.max(
+      this.bootedAt,
+      ...room.members.filter((m) => !isBot(m)).map((m) => this.seenAt(m.session)),
+    );
+    const humansGone = this.now() - humansLast > HUMANS_GONE_MS;
+    return empty || abandoned || expired || humansGone;
   }
   private prune(next: Store) {
     for (const room of Object.values(next.rooms)) {

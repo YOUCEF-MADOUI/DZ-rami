@@ -2,7 +2,7 @@
  * Shape of the online server's state and how it is persisted. Platform-neutral:
  * the Durable Object, the Node file store and the tests all plug in here.
  */
-import type { GameConfig, GameState } from "../core/types";
+import type { AIDifficulty, GameConfig, GameState } from "../core/types";
 
 export interface Session {
   name: string;
@@ -22,7 +22,11 @@ export interface Member {
   /** True after an explicit leave during a started game (seat can be replaced). */
   left?: boolean;
   leftAt?: number;
+  /** 1.5.0: robot seat added by the host (always connected and ready, played by the server). */
+  bot?: { difficulty: AIDifficulty };
 }
+/** A robot seat: never counts as a present human. */
+export const isBot = (member: Pick<Member, "bot">): boolean => Boolean(member.bot);
 export interface Spectator {
   session: string;
   name: string;
