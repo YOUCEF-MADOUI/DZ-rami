@@ -46,6 +46,10 @@ const HUMANS_GONE_MS = 300000;
 /** 1.5.0: one robot step about every 1.2 s, so humans can follow it. */
 export const BOT_TICK_MS = 1200;
 const DIFFICULTIES: readonly AIDifficulty[] = ["easy", "normal", "hard"];
+/** 1.5.0: choices of the absent-player timer, in minutes (0 = off). */
+const ABSENT_MINUTES = [0, 1, 2, 3, 5];
+/** The countdown shows once the current player is offline or idle this long. */
+const IDLE_SHOWN_MS = 30000;
 /** Session lifetime after the last saved activity. */
 const SESSION_MS = 30 * 86400000;
 /** A session that never took a name is forgotten after this idle time. */
@@ -62,6 +66,11 @@ export function text(value: unknown, label: string, max = 80): string {
   if (typeof value !== "string" || !value.trim() || value.length > max)
     fail(`${label} invalide.`);
   return (value as string).trim();
+}
+function absentMinutes(value: unknown): number {
+  if (value === undefined) return 2;
+  if (!ABSENT_MINUTES.includes(value as number)) fail("Temps d’absence invalide.");
+  return value as number;
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -420,7 +429,7 @@ export class OnlineService {
       const state = room.state;
       const viewerId = member ? `player-${member.slot}` : "";
       const leftSeats = room.members
-        .filter((m) => m.left)
+        .filter((m) => m.left || m.standIn)
         .map((m) => ({ slot: m.slot, name: m.name }));
       const canReplace = Boolean(
         !member && watcher && room.allowReplacement && leftSeats.length > 0,
@@ -450,7 +459,10 @@ export class OnlineService {
           connected: isBot(m) || this.now() - (this.seen.get(m.session) ?? 0) < 15000,
           seat: getSeatOrder(room.config.playerCount)[m.slot],
           ...(m.bot ? { bot: { difficulty: m.bot.difficulty } } : {}),
+          ...(m.standIn ? { standIn: true } : {}),
         })),
+        absentMinutes: room.absentMinutes ?? 0,
+        ...this.absentView(room),
         game: state
           ? {
               ...(member
@@ -505,15 +517,53 @@ export class OnlineService {
     if (!state || state.phase !== "playing" || !state.turnState) return null;
     const id = state.players[state.currentPlayerIndex]?.id;
     const member = room.members.find((m) => `player-${m.slot}` === id);
-    if (!member?.bot) return null;
+    if (!member) return null;
+    const robot = member.bot ?? (member.standIn || room.robotTurn === id ? { difficulty: "normal" as const } : null);
+    if (!robot) return null;
     if (this.stuck.get(room.id) === room.revision) return null;
-    return member.bot;
+    return robot;
+  }
+  /** 1.5.0: when the current human player's time runs out (null: timer off or not a human's turn). */
+  private absentDeadline(room: Room): number | null {
+    const state = room.state;
+    if (!room.absentMinutes || !state || state.phase !== "playing" || !state.turnState) return null;
+    const id = state.players[state.currentPlayerIndex]?.id;
+    const member = room.members.find((m) => `player-${m.slot}` === id);
+    if (!member || member.bot || member.standIn || member.left || room.robotTurn === id) return null;
+    return (room.turnSince ?? room.updated) + room.absentMinutes * 60000;
+  }
+  private absentView(room: Room): { absent?: { playerId: string; leftMs: number } } {
+    const deadline = this.absentDeadline(room);
+    if (deadline === null) return {};
+    const state = room.state!;
+    const member = room.members.find((m) => `player-${m.slot}` === state.players[state.currentPlayerIndex].id)!;
+    const offline = this.now() - this.seenAt(member.session) >= PRESENCE_MS;
+    const idle = this.now() - (room.turnSince ?? room.updated) >= IDLE_SHOWN_MS;
+    if (!offline && !idle) return {};
+    return { absent: { playerId: `player-${member.slot}`, leftMs: Math.max(0, deadline - this.now()) } };
+  }
+  /** A new turn (or an action of the current player) restarts the countdown. */
+  private markTurn(room: Room, before: NonNullable<Room["state"]>, after: NonNullable<Room["state"]>) {
+    room.turnSince = this.now();
+    if (
+      before.currentPlayerIndex !== after.currentPlayerIndex ||
+      before.roundNumber !== after.roundNumber ||
+      before.phase !== after.phase
+    )
+      delete room.robotTurn;
   }
   /** Rooms whose robot turn changed nothing (never retried at the same revision). */
   private stuck = new Map<string, number>();
   /** Delay before the next robot step, or null when no robot has to play. */
   nextTick(): number | null {
-    return Object.values(this.data.rooms).some((r) => this.botTurn(r)) ? BOT_TICK_MS : null;
+    const rooms = Object.values(this.data.rooms);
+    if (rooms.some((r) => this.botTurn(r))) return BOT_TICK_MS;
+    let soonest: number | null = null;
+    for (const room of rooms) {
+      const deadline = this.absentDeadline(room);
+      if (deadline !== null) soonest = Math.min(soonest ?? Infinity, Math.max(0, deadline - this.now()));
+    }
+    return soonest;
   }
   /**
    * Plays one robot turn at every table where a robot must play (solo AI,
@@ -521,11 +571,21 @@ export class OnlineService {
    * next step (null when no robot has to play any more).
    */
   tick(): number | null {
-    if (!this.nextTick()) return null;
+    if (this.nextTick() === null) return null;
     withDeckRandom(randomUnit, () => {
       const next = clone(this.data);
       this.prune(next);
+      let changed = Object.keys(next.rooms).length !== Object.keys(this.data.rooms).length;
       for (const room of Object.values(next.rooms)) {
+        const deadline = this.absentDeadline(room);
+        if (deadline !== null && deadline <= this.now()) {
+          // Time is up: a robot (Moyen) plays this seat until the player resumes.
+          const id = room.state!.players[room.state!.currentPlayerIndex].id;
+          room.members.find((m) => `player-${m.slot}` === id)!.standIn = true;
+          room.revision++;
+          room.updated = this.now();
+          changed = true;
+        }
         const bot = this.botTurn(room);
         if (!bot) continue;
         const state = room.state!;
@@ -536,11 +596,13 @@ export class OnlineService {
         }
         const updated = { ...played, config: state.config };
         assertDeckIntegrity(updated);
+        this.markTurn(room, state, updated);
         room.state = updated;
         room.revision++;
         room.updated = this.now();
+        changed = true;
       }
-      this.save(next);
+      if (changed) this.save(next);
     });
     return this.nextTick();
   }
@@ -622,6 +684,7 @@ export class OnlineService {
           members: [],
           spectators: [],
           allowReplacement: replacement as boolean,
+          absentMinutes: absentMinutes(input.absentMinutes),
           state: null,
           revision: 0,
           updated: this.now(),
@@ -750,9 +813,9 @@ export class OnlineService {
         );
       const target =
         input.slot === undefined
-          ? r.members.find((m) => m.left)
+          ? r.members.find((m) => m.left || m.standIn)
           : r.members.find((m) => m.slot === input.slot);
-      if (!target || !target.left)
+      if (!target || !(target.left || target.standIn))
         fail(
           "Aucun siège libéré à reprendre pour le moment.",
           409,
@@ -765,6 +828,8 @@ export class OnlineService {
       seat.name = me.name;
       seat.left = false;
       seat.leftAt = undefined;
+      seat.standIn = false;
+      if (r.robotTurn === `player-${seat.slot}`) delete r.robotTurn;
       if (myIdentity) seat.identity = myIdentity;
       r.spectators = r.spectators.filter((sp) => sp.session !== key);
       session.roomId = r.id;
@@ -814,6 +879,13 @@ export class OnlineService {
           "Vous êtes spectateur : cette action est réservée aux joueurs.",
           403,
         );
+      } else if (cmd === "resume") {
+        if (!member.standIn) fail("Vous jouez déjà à votre place.", 409);
+        member.standIn = false;
+        // The robot finishes a turn it has started; he plays from his next turn.
+        if (r.state && r.state.players[r.state.currentPlayerIndex]?.id === `player-${member.slot}`)
+          r.robotTurn = `player-${member.slot}`;
+        message = "Vous reprenez votre place au prochain tour.";
       } else if (cmd === "leave") {
         if (r.state && r.state.phase !== "game_end") {
           // Keep the seat and the hand for the owner, mark it replaceable, and
@@ -900,6 +972,7 @@ export class OnlineService {
         assertDeckIntegrity(state);
         r.state = state;
         r.config = state.config;
+        r.turnSince = this.now();
       } else if (cmd === "action") {
         const state = r.state;
         if (!state) fail("La partie n’a pas commencé.");
@@ -912,6 +985,18 @@ export class OnlineService {
           state!.players[state!.currentPlayerIndex].id !== viewerId
         )
           fail("Ce n’est pas votre tour.", 403);
+        if (
+          type !== "report" &&
+          type !== "nextRound" &&
+          (member.standIn || r.robotTurn === viewerId)
+        )
+          fail(
+            member.standIn
+              ? "Un robot joue à votre place : touchez « Reprendre ma place »."
+              : "Le robot termine ce tour : vous rejouez au prochain tour.",
+            409,
+            "stand_in",
+          );
         let updated = state!;
         switch (type) {
           case "draw":
@@ -1031,6 +1116,7 @@ export class OnlineService {
             422,
           );
         assertDeckIntegrity(updated);
+        if (type !== "report") this.markTurn(r, state!, updated);
         r.state = updated;
       } else fail("Commande inconnue.");
     }

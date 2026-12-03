@@ -24,6 +24,8 @@ export interface Member {
   leftAt?: number;
   /** 1.5.0: robot seat added by the host (always connected and ready, played by the server). */
   bot?: { difficulty: AIDifficulty };
+  /** 1.5.0: the absent-player timer ran out; a robot plays this seat until the player resumes. */
+  standIn?: boolean;
 }
 /** A robot seat: never counts as a present human. */
 export const isBot = (member: Pick<Member, "bot">): boolean => Boolean(member.bot);
@@ -47,6 +49,12 @@ export interface Room {
   state: GameState | null;
   revision: number;
   updated: number;
+  /** 1.5.0: minutes an absent player has to play before a robot takes the seat (0 = off). */
+  absentMinutes?: number;
+  /** 1.5.0: start of the current turn, or the current player's last action. */
+  turnSince?: number;
+  /** 1.5.0: player id whose current turn the robot finishes (he resumed during it). */
+  robotTurn?: string;
 }
 export interface Store {
   sequence?: number;

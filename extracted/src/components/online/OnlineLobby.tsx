@@ -51,7 +51,9 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
     [joinPassword, setJoinPassword] = useState(""),
     [joinAsSpectator, setJoinAsSpectator] = useState(false),
     // Table option: chosen at creation, adjustable by the host before start.
-    [allowReplacement, setAllowReplacement] = useState(false);
+    [allowReplacement, setAllowReplacement] = useState(false),
+    // 1.5.0: minutes an absent player has before a robot takes his seat (0 = off).
+    [absentMinutes, setAbsentMinutes] = useState(2);
   const [variant, setVariant] = useState<"classic" | "teams">("classic"),
     [count, setCount] = useState(4),
     [tab, setTab] = useState<Tab>("list"),
@@ -182,7 +184,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
   const room = snapshot?.room,
     disabled = busy || !connected;
   const send = (action: OnlineAction) =>
-    action.type === "replace" || action.type === "stopWatching"
+    action.type === "replace" || action.type === "stopWatching" || action.type === "resume"
       ? // Seating commands live at the top level of the protocol.
         submit({
           command: action.type,
@@ -325,6 +327,10 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                 Options de la table
               </h4>
               <div className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300">
+                <p data-room-absent>
+                  Temps pour jouer quand un joueur est absent :{" "}
+                  <strong>{room.absentMinutes ? `${room.absentMinutes} min` : "désactivé"}</strong>
+                </p>
                 <p data-room-replacement>
                   Remplacement d’un joueur ayant quitté la partie :{" "}
                   <strong>
@@ -556,6 +562,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                     private: privateTable,
                     password,
                     allowReplacement,
+                    absentMinutes,
                     config: tableConfig,
                   });
                 }}
@@ -628,6 +635,25 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                   />
                   Remplacement d’un joueur ayant quitté la partie
                 </label>
+                <label className="block mb-1 text-sm text-slate-300">
+                  Temps pour jouer quand un joueur est absent
+                  <select
+                    data-absent-minutes
+                    value={absentMinutes}
+                    onChange={(e) => setAbsentMinutes(Number(e.target.value))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-700 text-white border border-slate-600"
+                  >
+                    <option value={0}>Désactivé</option>
+                    <option value={1}>1 minute</option>
+                    <option value={2}>2 minutes</option>
+                    <option value={3}>3 minutes</option>
+                    <option value={5}>5 minutes</option>
+                  </select>
+                </label>
+                <p className="text-[11px] text-slate-500 mb-3">
+                  Si un joueur est hors ligne ou ne joue pas, un compte à rebours
+                  s’affiche. À zéro, un robot joue à sa place jusqu’à son retour.
+                </p>
                 <p className="text-[11px] text-slate-500 mb-3">
                   Si activé, un spectateur peut reprendre le siège (et la main
                   déjà distribuée) d’un joueur qui quitte la partie. Sinon le

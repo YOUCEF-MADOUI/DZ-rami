@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
+import AbsentCountdown from "./AbsentCountdown";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
@@ -426,6 +427,26 @@ export default function OnlineGameScreen({
         </div>
       )}
 
+      {!spectator && room.absent?.playerId === room.viewerId && (
+        <div data-my-absent role="status" className="local-player-summary px-3 py-1 bg-amber-950/80 text-[11px] text-amber-100">
+          <span>
+            À toi de jouer : <AbsentCountdown leftMs={room.absent.leftMs} /> avant qu’un robot prenne ta place.
+          </span>
+        </div>
+      )}
+      {!spectator && room.members.find((m) => m.playerId === room.viewerId)?.standIn && (
+        <div className="local-player-summary px-3 py-1 bg-sky-950/80 text-[11px] text-sky-100">
+          <span>🤖 Un robot joue à ta place depuis la fin du temps d’absence.</span>
+          <button
+            data-resume
+            className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
+            disabled={disabled}
+            onClick={() => void act({ type: "resume" })}
+          >
+            Reprendre ma place
+          </button>
+        </div>
+      )}
       {game.phase === "round_end" && (
         <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
           <span>Manche terminée — {room.name}</span>
@@ -514,6 +535,8 @@ export default function OnlineGameScreen({
                       {(() => {
                         const m = room.members.find((x) => x.playerId === p.id);
                         if (m?.bot) return `Robot · ${DIFFICULTY_LABEL[m.bot.difficulty]}`;
+                        if (m?.standIn) return `🤖 remplace ${m.name}`;
+                        if (room.absent?.playerId === p.id) return <AbsentCountdown leftMs={room.absent.leftMs} />;
                         return m?.connected ? "En ligne" : "Absent · siège réservé";
                       })()}
                     </span>

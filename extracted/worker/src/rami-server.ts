@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { BOT_TICK_MS, OnlineService } from "../../src/game/online/server";
+import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
@@ -73,17 +73,23 @@ export class RamiServer extends DurableObject<Env> {
     return Response.json({ days, players }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  /** 1.5.0: wakes the object for the next robot step when a robot has to play. */
+  /**
+   * 1.5.0: wakes the object for the next robot step or absent-player deadline.
+   * An earlier need always replaces a later alarm (several tables share it).
+   */
   private async scheduleBots(): Promise<void> {
-    if (this.service.nextTick() === null) return;
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + BOT_TICK_MS);
+    const delay = this.service.nextTick();
+    if (delay === null) return;
+    const at = Date.now() + Math.max(delay, 50);
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > at) await this.ctx.storage.setAlarm(at);
   }
 
-  /** Robot step: play, push the new table to everybody, come back if more is pending. */
+  /** Robot step / deadline: play, push the new table to everybody, come back if more is pending. */
   async alarm(): Promise<void> {
     const delay = this.service.tick();
     this.hub.broadcast();
-    if (delay !== null) await this.ctx.storage.setAlarm(Date.now() + delay);
+    if (delay !== null) await this.ctx.storage.setAlarm(Date.now() + Math.max(delay, 50));
   }
 
   /** 1.5.0: one visit per device and day, with the country Cloudflare gives (no IP stored). */

@@ -29,6 +29,8 @@ export type OnlineAction =
   | { type: "returnCarre"; comboId: string }
   | { type: "report"; accusedId: string; fault: FaultType }
   | { type: "stopWatching" }
+  /** 1.5.0: an absent player replaced by a robot takes his seat back. */
+  | { type: "resume" }
   | { type: "replace"; slot?: number };
 export interface RoomSpectator { name: string; connected: boolean }
 export interface RoomSummary {
@@ -80,7 +82,13 @@ export interface RoomView extends RoomSummary {
     seat: string;
     /** 1.5.0: robot seat and its difficulty. */
     bot?: { difficulty: "easy" | "normal" | "hard" };
+    /** 1.5.0: a robot plays this absent player's seat. */
+    standIn?: boolean;
   }[];
+  /** 1.5.0: absent-player timer of this table, in minutes (0 = off). */
+  absentMinutes: number;
+  /** 1.5.0: countdown of the current player, shown while he is offline or idle. */
+  absent?: { playerId: string; leftMs: number };
   game: OnlineGame | null;
 }
 export interface OnlineSnapshot {

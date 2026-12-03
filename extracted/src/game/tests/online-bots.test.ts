@@ -73,12 +73,14 @@ describe("robots in online tables", () => {
       const room = roomOf(svc);
       room.state!.currentPlayerIndex = 1;
       let guard = 0;
-      while (svc.nextTick() !== null && guard++ < 10) svc.tick();
+      while (svc.nextTick() === 1200 && guard++ < 10) svc.tick();
       expect(seen).toEqual(["player-1:easy", "player-2:hard"]);
       expect(roomOf(svc).state!.currentPlayerIndex).toBe(0);
       expect(roomOf(svc).state!.config.aiDifficulty).toBe("normal");
-      expect(svc.nextTick()).toBeNull();
-      expect(svc.tick()).toBeNull();
+      // Now only the human's absent-player countdown (2 minutes by default) is pending.
+      expect(svc.nextTick()).toBe(120_000);
+      expect(svc.tick()).toBe(120_000);
+      expect(seen).toHaveLength(2);
     } finally {
       spy.mockRestore();
     }
