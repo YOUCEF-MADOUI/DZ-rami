@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 /** Always the APK attached to the latest GitHub release. */
 const APK_URL = "https://github.com/YOUCEF-MADOUI/DZ-rami/releases/latest/download/dz-rami.apk";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 
 export default function AndroidDownloadPage() {
   return (
@@ -48,7 +48,8 @@ export default function AndroidDownloadPage() {
               (un appui sur « Installer »). Si tu as une version plus ancienne, installe la 1.3.0 une dernière fois à la main.
             </li>
             <li>Le multijoueur en ligne marche en Wi-Fi comme en 4G.</li>
-            <li>Parle avec tes amis pendant les parties en ligne : maintiens le bouton « 🎤 Parler ».</li>
+            <li>Parle avec tes amis pendant les parties en ligne : touche 🎤 en haut pour ouvrir ou couper ton micro.</li>
+            <li>Le bon bouton s’affiche toujours au même endroit (Piocher, Annuler CHOP, Défausser), et ⓘ donne les infos et astuces.</li>
             <li>
               Pour mettre à jour, télécharge simplement la nouvelle version et installe-la par-dessus : tes réglages
               sont conservés. Si l’app affiche « Mets à jour l’application. », c’est le moment.

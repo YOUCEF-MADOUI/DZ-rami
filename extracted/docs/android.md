@@ -128,10 +128,12 @@ Le site ne doit jamais annoncer une version dont l'APK n'est pas encore publié.
 
 ## Voix en ligne (depuis la 1.4.0)
 
-« Maintenir 🎤 Parler » dans les parties en ligne (WebRTC entre les joueurs de
-la table, relais TURN Cloudflare si besoin, voir `docs/deploiement-cloudflare.md`).
-Permissions `RECORD_AUDIO` et `MODIFY_AUDIO_SETTINGS` ; le micro n'est demandé
-qu'au premier appui. Rien n'est enregistré.
+Bouton 🎤 dans la barre du haut des parties en ligne (depuis la 1.4.1 : un
+appui ouvre le micro, un autre le coupe ; il se coupe seul en arrière-plan ou en
+quittant la table). WebRTC entre les joueurs de la table, relais TURN Cloudflare
+si les clés sont configurées (voir `docs/deploiement-cloudflare.md`), sinon STUN
+seul. Permissions `RECORD_AUDIO` et `MODIFY_AUDIO_SETTINGS` ; le micro n'est
+demandé qu'au premier appui. Rien n'est enregistré.
 
 ## Codes d'identité et ressources
 
