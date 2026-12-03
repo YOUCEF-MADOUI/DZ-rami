@@ -47,7 +47,8 @@ export class OnlineHub {
     private sockets: () => Iterable<HubSocket>,
     /** Where ad reports go (the Durable Object storage); none in pure rule tests. */
     private ledger?: AdLedger,
-    private options: { adsPerMinute?: number } = {},
+    /** `afterCommand`: 1.5.0, lets the host schedule robot turns (Durable Object alarm). */
+    private options: { adsPerMinute?: number; afterCommand?: () => void } = {},
   ) {}
 
   /** Last ad batch recorded per session: a resent batch (lost reply) counts once. */
@@ -165,6 +166,7 @@ export class OnlineHub {
       }
       socket.lastSerial = reply.snapshot.serial;
       this.send(socket, { t: "res", id, ok: true, snapshot: reply.snapshot, message: reply.message });
+      this.options.afterCommand?.();
     } catch (error) {
       if (error instanceof OnlineError) {
         this.send(socket, { t: "res", id, ok: false, status: error.status, code: error.code, error: error.message });

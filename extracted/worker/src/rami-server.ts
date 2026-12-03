@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { OnlineService } from "../../src/game/online/server";
+import { BOT_TICK_MS, OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
@@ -31,7 +31,9 @@ export class RamiServer extends DurableObject<Env> {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
       this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now());
-      this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger);
+      this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {
+        afterCommand: () => void this.scheduleBots(),
+      });
     });
   }
 
@@ -69,6 +71,19 @@ export class RamiServer extends DurableObject<Env> {
     }
     const players = playerStats(this.ctx.storage.kv, Date.now(), this.hub.online());
     return Response.json({ days, players }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  /** 1.5.0: wakes the object for the next robot step when a robot has to play. */
+  private async scheduleBots(): Promise<void> {
+    if (this.service.nextTick() === null) return;
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + BOT_TICK_MS);
+  }
+
+  /** Robot step: play, push the new table to everybody, come back if more is pending. */
+  async alarm(): Promise<void> {
+    const delay = this.service.tick();
+    this.hub.broadcast();
+    if (delay !== null) await this.ctx.storage.setAlarm(Date.now() + delay);
   }
 
   /** 1.5.0: one visit per device and day, with the country Cloudflare gives (no IP stored). */

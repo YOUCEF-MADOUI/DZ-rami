@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import WifiNotice from "../WifiNotice";
+import { DIFFICULTY_LABEL } from "./SeatList";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
@@ -504,14 +505,17 @@ export default function OnlineGameScreen({
                       style={{ color: playerColor(game.players, p.id) }}
                       onClick={() => setReport(p.id)}
                     >
+                      {p.isAI && <span data-bot-badge aria-label="robot">🤖 </span>}
                       {p.name} ({p.handCount}){" "}
                       {voice?.speaking(p.id) && <span data-voice-speaking aria-label="parle">🔊</span>}
                       {p.status === "opened" ? "✓" : ""}
                     </button>
                     <span className="text-[9px]">
-                      {room.members.find((m) => m.playerId === p.id)?.connected
-                        ? "En ligne"
-                        : "Absent · siège réservé"}
+                      {(() => {
+                        const m = room.members.find((x) => x.playerId === p.id);
+                        if (m?.bot) return `Robot · ${DIFFICULTY_LABEL[m.bot.difficulty]}`;
+                        return m?.connected ? "En ligne" : "Absent · siège réservé";
+                      })()}
                     </span>
                   </div>
                   <OpponentHand count={p.handCount} name={p.name} />

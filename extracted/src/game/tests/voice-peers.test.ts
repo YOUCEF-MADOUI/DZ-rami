@@ -22,6 +22,14 @@ describe('voicePeerIds', () => {
   it('is empty for a spectator', () => {
     expect(voicePeerIds(room, true)).toEqual([]);
   });
+  it('never calls a robot (1.5.0)', () => {
+    const withBot = { viewerId: 'player-0', members: [
+      { playerId: 'player-0', connected: true },
+      { playerId: 'player-1', connected: true, bot: { difficulty: 'easy' as const } },
+      { playerId: 'player-2', connected: true },
+    ] };
+    expect(voicePeerIds(withBot)).toEqual(['player-2']);
+  });
 });
 
 describe('game layout CSS', () => {

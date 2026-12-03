@@ -78,6 +78,8 @@ export interface RoomView extends RoomSummary {
     ready: boolean;
     connected: boolean;
     seat: string;
+    /** 1.5.0: robot seat and its difficulty. */
+    bot?: { difficulty: "easy" | "normal" | "hard" };
   }[];
   game: OnlineGame | null;
 }

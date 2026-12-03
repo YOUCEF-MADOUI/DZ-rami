@@ -19,6 +19,8 @@ import {
   type JokerPlacement,
 } from "../core/types";
 import { withDeckRandom } from "../core/deck";
+import { executeAITurn } from "../ai/ai-player";
+import type { AIDifficulty } from "../core/types";
 import { TOKEN_PATTERN } from "./protocol";
 import {
   diffStore,
@@ -41,6 +43,9 @@ const PRESENCE_MS = 15000;
 const ABANDONED_LOBBY_MS = 90000;
 /** 1.5.0: a table (started or not) whose humans are all away this long is deleted. */
 const HUMANS_GONE_MS = 300000;
+/** 1.5.0: one robot step about every 1.2 s, so humans can follow it. */
+export const BOT_TICK_MS = 1200;
+const DIFFICULTIES: readonly AIDifficulty[] = ["easy", "normal", "hard"];
 /** Session lifetime after the last saved activity. */
 const SESSION_MS = 30 * 86400000;
 /** A session that never took a name is forgotten after this idle time. */
@@ -205,7 +210,7 @@ export class OnlineService {
   /** At least one member was active within the presence window. */
   private present(room: Room) {
     return room.members.some(
-      (m) => this.now() - this.seenAt(m.session) < PRESENCE_MS,
+      (m) => !isBot(m) && this.now() - this.seenAt(m.session) < PRESENCE_MS,
     );
   }
   /**
@@ -327,7 +332,7 @@ export class OnlineService {
       roomId: room.id,
       playerId: `player-${member.slot}`,
       started: !!room.state,
-      players: room.members.filter((m) => !m.left).map((m) => `player-${m.slot}`),
+      players: room.members.filter((m) => !m.left && !isBot(m)).map((m) => `player-${m.slot}`),
     };
   }
   stream(token: string) {
@@ -442,8 +447,9 @@ export class OnlineService {
           playerId: `player-${m.slot}`,
           name: m.name,
           ready: m.ready,
-          connected: this.now() - (this.seen.get(m.session) ?? 0) < 15000,
+          connected: isBot(m) || this.now() - (this.seen.get(m.session) ?? 0) < 15000,
           seat: getSeatOrder(room.config.playerCount)[m.slot],
+          ...(m.bot ? { bot: { difficulty: m.bot.difficulty } } : {}),
         })),
         game: state
           ? {
@@ -489,6 +495,54 @@ export class OnlineService {
         .map((r) => this.summary(r)),
       retentionMinutes: this.retentionMinutes,
     };
+  }
+  /**
+   * 1.5.0: the seat whose turn it is, when the server must play it (a robot).
+   * Rounds that ended wait for the host's "nextRound" as before.
+   */
+  private botTurn(room: Room): { difficulty: AIDifficulty } | null {
+    const state = room.state;
+    if (!state || state.phase !== "playing" || !state.turnState) return null;
+    const id = state.players[state.currentPlayerIndex]?.id;
+    const member = room.members.find((m) => `player-${m.slot}` === id);
+    if (!member?.bot) return null;
+    if (this.stuck.get(room.id) === room.revision) return null;
+    return member.bot;
+  }
+  /** Rooms whose robot turn changed nothing (never retried at the same revision). */
+  private stuck = new Map<string, number>();
+  /** Delay before the next robot step, or null when no robot has to play. */
+  nextTick(): number | null {
+    return Object.values(this.data.rooms).some((r) => this.botTurn(r)) ? BOT_TICK_MS : null;
+  }
+  /**
+   * Plays one robot turn at every table where a robot must play (solo AI,
+   * with that robot's difficulty), saves, and returns the delay before the
+   * next step (null when no robot has to play any more).
+   */
+  tick(): number | null {
+    if (!this.nextTick()) return null;
+    withDeckRandom(randomUnit, () => {
+      const next = clone(this.data);
+      this.prune(next);
+      for (const room of Object.values(next.rooms)) {
+        const bot = this.botTurn(room);
+        if (!bot) continue;
+        const state = room.state!;
+        const played = executeAITurn({ ...state, config: { ...state.config, aiDifficulty: bot.difficulty } });
+        if (played === state || played.actionHistory === state.actionHistory && played.currentPlayerIndex === state.currentPlayerIndex) {
+          this.stuck.set(room.id, room.revision);
+          continue;
+        }
+        const updated = { ...played, config: state.config };
+        assertDeckIntegrity(updated);
+        room.state = updated;
+        room.revision++;
+        room.updated = this.now();
+      }
+      this.save(next);
+    });
+    return this.nextTick();
   }
   command(
     token: string,
@@ -726,7 +780,7 @@ export class OnlineService {
       // Optimistic revision only guards commands that mutate shared state. Leaving
       // or deleting one's own table must answer on authorisation, not staleness.
       if (
-        ["ready", "start", "action", "claimHost"].includes(cmd) &&
+        ["ready", "start", "action", "claimHost", "addBot", "removeBot"].includes(cmd) &&
         input.revision !== r.revision
       )
         fail(
@@ -773,14 +827,40 @@ export class OnlineService {
             ? "Vous avez quitté la partie. Votre siège peut être repris par un spectateur."
             : "Vous avez quitté la partie. Votre siège reste réservé.";
           if (r.host === key)
-            r.host = r.members.find((m) => m.session !== key)?.session ?? key;
+            r.host = r.members.find((m) => m.session !== key && !isBot(m) && !m.left)?.session ?? key;
         } else {
           r.members = r.members.filter((m) => m.session !== key);
           delete session.roomId;
-          if (!r.members.length) {
+          // Robots alone at a table are no game: it goes with the last human.
+          if (!r.members.some((m) => !isBot(m))) {
             delete next.rooms[r.id];
             room = undefined;
-          } else if (r.host === key) r.host = r.members[0].session;
+          } else if (r.host === key) r.host = r.members.find((m) => !isBot(m))!.session;
+        }
+      } else if (cmd === "addBot" || cmd === "removeBot") {
+        if (r.host !== key) fail("Seul l’hôte peut ajouter ou retirer un robot.", 403);
+        if (r.state) fail("La partie a déjà commencé.", 409, "table_started");
+        const slot = input.slot;
+        if (!Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= r.config.playerCount)
+          fail("Place invalide.");
+        const taken = r.members.find((m) => m.slot === slot);
+        if (cmd === "addBot") {
+          const difficulty = input.difficulty as AIDifficulty;
+          if (!DIFFICULTIES.includes(difficulty)) fail("Difficulté invalide.");
+          if (taken) fail("Cette place est déjà occupée.", 409);
+          r.members.push({
+            session: `bot:${slot}`,
+            slot: slot as number,
+            name: `Robot ${(slot as number) + 1}`,
+            ready: true,
+            bot: { difficulty },
+          });
+          r.members.sort((a, b) => a.slot - b.slot);
+          message = "Robot ajouté.";
+        } else {
+          if (!taken || !isBot(taken)) fail("Aucun robot à cette place.", 404);
+          r.members = r.members.filter((m) => m !== taken);
+          message = "Robot retiré.";
         }
       } else if (cmd === "ready") {
         if (r.state) fail("La partie a déjà commencé.");
@@ -800,19 +880,20 @@ export class OnlineService {
             (m) =>
               m.left ||
               !m.ready ||
-              this.now() - (this.seen.get(m.session) ?? 0) >= PRESENCE_MS,
+              (!isBot(m) && this.now() - (this.seen.get(m.session) ?? 0) >= PRESENCE_MS),
           )
         )
           fail(
             "Toutes les places doivent être occupées par des joueurs connectés et prêts.",
           );
+        const seated = [...r.members].sort((a, b) => a.slot - b.slot);
         let state = engine.createInitialGameState(
           r.config,
-          [...r.members].sort((a, b) => a.slot - b.slot).map((m) => m.name),
+          seated.map((m) => m.name),
         );
         state = {
           ...state,
-          players: state.players.map((p) => ({ ...p, isAI: false })),
+          players: state.players.map((p, i) => ({ ...p, isAI: isBot(seated[i]) })),
         };
         state = engine.performDrawing(state);
         state = engine.startNewRound(state);

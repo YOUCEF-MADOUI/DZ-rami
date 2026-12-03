@@ -1,4 +1,4 @@
-import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { SELF, env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import { OnlineService } from "../../src/game/online/server";
 import { DoPersistence } from "../src/do-persistence";
@@ -226,5 +226,26 @@ describe("worker", () => {
     const back = await Client.open("https://rami.example.com", token);
     expect(back.snap().room?.id).toBe(roomId);
     expect(back.snap().room?.game?.localHand.length).toBeGreaterThan(0);
+  });
+  it("a robot's turn sets the alarm, and the alarm plays it and pushes the table", async () => {
+    const a = await Client.open();
+    await a.req({ command: "create", name: "Ali", tableName: `Bots${++tables}`, private: false, config: { playerCount: 2 } });
+    expect(await a.req({ command: "addBot", slot: 1, difficulty: "easy", revision: a.snap().room!.revision })).toMatchObject({ ok: true });
+    await a.req({ command: "ready", ready: true, revision: a.snap().room!.revision });
+    expect(await a.req({ command: "start", revision: a.snap().room!.revision })).toMatchObject({ ok: true });
+    let game = a.snap().room!.game!;
+    if (game.currentPlayerId === game.viewerId) {
+      const res = await a.req({ command: "action", action: { type: "discard", cardId: game.localHand[0].id }, revision: a.snap().room!.revision });
+      expect(res).toMatchObject({ ok: true });
+      game = a.snap().room!.game!;
+    }
+    expect(game.currentPlayerId).toBe("player-1");
+    const stub = env.RAMI.get(env.RAMI.idFromName("main"));
+    const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    expect(alarm).not.toBeNull();
+    const serial = a.snap().serial;
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const pushed = await a.until((m) => m.t === "snap" && !!m.snapshot && m.snapshot.serial > serial);
+    expect(pushed.snapshot!.room!.game!.currentPlayerId === "player-0" || pushed.snapshot!.room!.game!.actions === null).toBe(true);
   });
 });

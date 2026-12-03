@@ -2,6 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
 import WifiNotice from "../WifiNotice";
+import SeatList from "./SeatList";
 import type { GameConfig } from "@/game/core/types";
 import type { OnlineAction, OnlineSnapshot } from "@/game/online/protocol";
 import { useOnlineConnection } from "@/game/hooks/useOnlineConnection";
@@ -287,29 +288,13 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
               <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
                 Joueurs
               </h4>
-              <ol className="bg-slate-800 rounded-lg p-3 space-y-1 text-sm">
-                {Array.from({ length: room.capacity }, (_, i) => {
-                  const m = room.members.find(
-                    (x) => x.playerId === `player-${i}`,
-                  );
-                  return (
-                    <li key={i} className="flex justify-between gap-2">
-                      <span className={m ? "text-slate-200" : "text-slate-500"}>
-                        {m ? m.name : "Place disponible"}
-                      </span>
-                      <span
-                        className={
-                          m?.connected ? "text-emerald-300" : "text-slate-500"
-                        }
-                      >
-                        {m
-                          ? `${m.seat} · ${m.ready ? "Prêt" : "Non prêt"} · ${m.connected ? "connecté" : "déconnecté"}${m.playerId === room.hostPlayerId ? " · Hôte" : ""}`
-                          : "—"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <SeatList
+                room={room}
+                isHost={room.hostPlayerId === room.viewerId}
+                disabled={disabled}
+                onAddBot={(slot, difficulty) => void submit({ command: "addBot", slot, difficulty })}
+                onRemoveBot={(slot) => void submit({ command: "removeBot", slot })}
+              />
             </div>
             <div>
               <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
