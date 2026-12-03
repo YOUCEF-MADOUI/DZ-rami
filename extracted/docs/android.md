@@ -135,6 +135,19 @@ si les clés sont configurées (voir `docs/deploiement-cloudflare.md`), sinon ST
 seul. Permissions `RECORD_AUDIO` et `MODIFY_AUDIO_SETTINGS` ; le micro n'est
 demandé qu'au premier appui. Rien n'est enregistré.
 
+## Caméra et robots (depuis la 1.5.0)
+
+- Bouton 📷 à côté du micro : caméra facultative, petites vignettes côte à côte
+  en haut de la table. Permission `CAMERA` (`uses-feature` non obligatoire) ;
+  la caméra n'est demandée qu'au premier appui. Wi-Fi conseillé : un tutoriel au
+  premier lancement et un rappel sur réseau mobile le disent.
+- Le créateur d'une table peut y asseoir des robots (place et difficulté au
+  choix) et régler le délai d'absence d'un joueur (0 à 5 min) : à zéro, un robot
+  joue à sa place jusqu'à ce qu'il revienne (« Reprendre ma place ») ou qu'un
+  spectateur prenne la place.
+- Une table est supprimée quand tous ses joueurs humains sont partis depuis
+  5 minutes.
+
 ## Codes d'identité et ressources
 
 - `appId` : `dz.rami.app` — **ne plus le changer** après la première publication.

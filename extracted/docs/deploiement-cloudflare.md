@@ -65,12 +65,19 @@ La première fois, Cloudflare peut te demander de choisir un sous-domaine
 
 ```bash
 curl https://rami.ton-domaine.com/healthz   # doit répondre : ok
-curl https://rami.ton-domaine.com/api/stats # compteur de pubs (JSON)
+curl https://rami.ton-domaine.com/api/stats # pubs et joueurs (JSON)
 ```
 
 La page **`/stats`** (non référencée) affiche les pubs qui auraient été
 affichées, jour par jour, et le revenu estimé selon un prix pour 1000 pubs que
 tu ajustes dans la page.
+
+Depuis la 1.5.0, l'app et le site envoient une fois par jour un
+`POST /api/hello` avec un identifiant d'appareil anonyme (aléatoire, rien
+d'autre) ; le pays vient de l'en-tête Cloudflare. `/stats` en tire les joueurs
+uniques du jour, de la semaine et du mois, les joueurs en ligne et les pays.
+Les visites de plus de 31 jours sont effacées. `/api/hello` doit rester dans
+`run_worker_first` de `wrangler.jsonc`.
 
 Ouvre ensuite `https://rami.ton-domaine.com` dans deux navigateurs (ou un
 navigateur et une fenêtre privée) → **Multijoueur** : l'en-tête doit afficher

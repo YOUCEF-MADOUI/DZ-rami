@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 /**
- * Guard for visual-only releases (1.4.0): the game rules must not change.
- * Fails if any rule file differs from the commit the release was designed on,
- * or if OnlineService.command (the online rules) changed in server.ts.
+ * Guard: the game rules must not change by accident.
+ * Fails if any rule file differs from the base commit, or if the online
+ * rules (OnlineService.command and applyCommand, where the commands really
+ * live) changed in server.ts.
  *
- *   npm run check:rules            (base: cb66bcf, the 1.4.0 design commit)
+ * Base: fa60e0c, the last 1.5.0 change to the online commands (robots,
+ * absent-player timer, resume). The 1.5.0 command changes were listed for
+ * the owner; any later change must be deliberate and move this base again.
+ *
+ *   npm run check:rules
  *   npm run check:rules -- <base>
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "cb66bcf";
+const base = process.argv[2] || "fa60e0c";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
@@ -29,10 +34,10 @@ const changed = git("diff", "--name-only", base, "--", ...RULE_FILES)
   .map((line) => line.trim())
   .filter(Boolean);
 
-/** Text of `command(` up to the next method at the same indentation. */
-function commandMethod(source) {
+/** Text of a method (`command(`, `private applyCommand(`) up to the next method at the same indentation. */
+function method(source, head) {
   const lines = source.replace(/\r/g, "").split("\n");
-  const start = lines.findIndex((line) => /^ {2}command\(/.test(line));
+  const start = lines.findIndex((line) => head.test(line));
   if (start < 0) return "";
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
@@ -45,9 +50,13 @@ function commandMethod(source) {
 }
 
 const server = "src/game/online/server.ts";
-const before = commandMethod(git("show", `${base}:extracted/${server}`));
-const current = commandMethod(readFileSync(server, "utf8"));
-if (!before || before !== current) changed.push(`${server} (OnlineService.command)`);
+const previous = git("show", `${base}:extracted/${server}`);
+const source = readFileSync(server, "utf8");
+for (const [name, head] of [["command", /^ {2}command\(/], ["applyCommand", /^ {2}private applyCommand\(/]]) {
+  const before = method(previous, head);
+  const current = method(source, head);
+  if (!before || before !== current) changed.push(`${server} (OnlineService.${name})`);
+}
 
 if (changed.length) {
   console.error(`✖ Règles du jeu modifiées depuis ${base} :`);
