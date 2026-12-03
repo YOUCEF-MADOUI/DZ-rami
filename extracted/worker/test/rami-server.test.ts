@@ -118,6 +118,26 @@ describe("worker", () => {
     expect(day?.android).toEqual({ banner: 4, interstitial: 2, devices: 1, adblock: 1 });
   });
 
+  it("/api/hello records a device once and /api/stats counts players", async () => {
+    const hello = (body: unknown) =>
+      SELF.fetch("https://rami.example.com/api/hello", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://localhost" }, body: JSON.stringify(body) });
+    expect((await hello({ device: "nope" })).status).toBe(400);
+    expect((await hello({})).status).toBe(400);
+    const device = "a".repeat(32);
+    const first = await hello({ device });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect((await hello({ device })).status).toBe(200);
+    expect((await hello({ device: "b".repeat(32) })).status).toBe(200);
+    const live = await Client.open();
+    expect(live.token()).toBeTruthy();
+    const body = (await (await SELF.fetch("https://rami.example.com/api/stats")).json()) as { players: { today: number; month: number; online: number; countries: { today: Record<string, number> } } };
+    expect(body.players.today).toBe(2);
+    expect(body.players.month).toBe(2);
+    expect(body.players.online).toBeGreaterThanOrEqual(1);
+    expect(Object.values(body.players.countries.today).reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
   it("/api/turn refuses a session that is not seated at a started table", async () => {
     const lone = await Client.open();
     const res = await SELF.fetch("https://rami.example.com/api/turn", { headers: { Authorization: `Bearer ${lone.token()}`, Origin: "https://localhost" } });

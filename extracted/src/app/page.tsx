@@ -9,6 +9,7 @@ import OnlineLobby from '@/components/online/OnlineLobby';
 import HomeScreen, { type HomeDraft } from '@/components/HomeScreen';
 import SettingsScreen from '@/components/SettingsScreen';
 import { StartupTutorial } from '@/components/Tutorial';
+import { sendHello } from '@/game/stats/hello';
 import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
@@ -75,6 +76,8 @@ function App() {
       } finally {
         setConfigLoaded(true);
       }
+      // Player stats: one anonymous « hello » per device and day.
+      void sendHello();
     }, 0);
     return () => {
       active = false;

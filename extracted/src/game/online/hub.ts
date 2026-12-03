@@ -182,6 +182,13 @@ export class OnlineHub {
     socket.token = undefined;
   }
 
+  /** 1.5.0 stats: open connections that joined with a session. */
+  online(): number {
+    let n = 0;
+    for (const socket of this.sockets()) if (socket.token) n++;
+    return n;
+  }
+
   /** Sends every authenticated socket its own snapshot when something changed. */
   broadcast(): void {
     const serial = this.service.serial;

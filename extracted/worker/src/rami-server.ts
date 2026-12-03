@@ -3,10 +3,13 @@ import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
+import { isDevice, playerStats, recordVisit } from "../../src/game/stats/visits";
 import type { Env } from "./index";
 
 /** TURN credential requests per session per minute (one per connection attempt is plenty). */
 const TURN_PER_MINUTE = 5;
+/** Daily « hello » posts per address per minute (one per device per day is normal). */
+const HELLO_PER_MINUTE = 30;
 
 interface Attachment {
   token?: string;
@@ -64,7 +67,28 @@ export class RamiServer extends DurableObject<Env> {
       const day = stored && pending ? addDays(stored, pending) : stored ?? pending;
       if (day) days.push({ date, ...day });
     }
-    return Response.json({ days }, { headers: { "Cache-Control": "no-store" } });
+    const players = playerStats(this.ctx.storage.kv, Date.now(), this.hub.online());
+    return Response.json({ days, players }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  /** 1.5.0: one visit per device and day, with the country Cloudflare gives (no IP stored). */
+  private async hello(request: Request): Promise<Response> {
+    const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+    try {
+      this.service.rate(`hello:${request.headers.get("CF-Connecting-IP") ?? "?"}`, HELLO_PER_MINUTE);
+    } catch {
+      return Response.json({ error: "Trop de demandes." }, { status: 429, headers });
+    }
+    let device: unknown;
+    try {
+      device = ((await request.json()) as { device?: unknown } | null)?.device;
+    } catch {
+      device = undefined;
+    }
+    if (!isDevice(device)) return Response.json({ error: "Appareil invalide." }, { status: 400, headers });
+    const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
+    recordVisit(this.ctx.storage.kv, device, typeof country === "string" ? country : "XX", Date.now());
+    return Response.json({ ok: true }, { headers });
   }
 
   /**
@@ -138,6 +162,7 @@ export class RamiServer extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     if (new URL(request.url).pathname === "/api/stats") return this.stats();
     if (new URL(request.url).pathname === "/api/turn") return this.turn(request);
+    if (new URL(request.url).pathname === "/api/hello") return this.hello(request);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     // Address of the client, for the per-address new-session limit.

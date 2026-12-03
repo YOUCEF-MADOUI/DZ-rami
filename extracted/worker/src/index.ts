@@ -1,6 +1,6 @@
 /**
  * Entry Worker: `/ws` upgrades to the single RamiServer Durable Object,
- * `/healthz` answers "ok", `/api/stats` returns the ad counter, everything else is the static site (assets).
+ * `/healthz` answers "ok", `/api/stats` returns the ad counter and player counts, `/api/hello` records a daily visit, everything else is the static site (assets).
  */
 export { RamiServer } from "./rami-server";
 
@@ -63,6 +63,21 @@ export default {
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
     if (url.pathname === "/api/stats") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
+    if (url.pathname === "/api/hello") {
+      // Sent by the app (https://localhost) and the site: JSON body, so a preflight.
+      if (request.method === "OPTIONS")
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "POST",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      if (request.method !== "POST") return new Response("POST attendu.", { status: 405 });
+      return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
+    }
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

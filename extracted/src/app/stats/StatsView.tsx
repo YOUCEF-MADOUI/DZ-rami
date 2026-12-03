@@ -3,7 +3,44 @@ import { useEffect, useState } from 'react';
 import { apiBase } from '@/game/online/api-base';
 import { DEFAULT_ECPM, PAYBACK_TARGET, estimate, revenueOf, type AdDayRow, type Ecpm } from '@/game/ads/estimate';
 
+import type { PlayerStats } from '@/game/stats/visits';
+
 const ECPM_KEY = 'dz-rami:ecpm';
+
+/** Flag emoji from an ISO code (regional indicator letters); 🏳️ when unknown. */
+function flag(code: string): string {
+  if (!/^[A-Z]{2}$/.test(code) || code === 'XX') return '🏳️';
+  return String.fromCodePoint(...[...code].map(c => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+
+let regionNames: Intl.DisplayNames | null = null;
+function countryName(code: string): string {
+  if (code === 'XX') return 'Inconnu';
+  try {
+    regionNames ??= new Intl.DisplayNames(['fr'], { type: 'region' });
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function CountryTable({ title, counts, testId }: { title: string; counts: Record<string, number>; testId: string }) {
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return (
+    <table className="w-full text-sm tabular-nums" {...{ [testId]: '' }}>
+      <caption className="mb-1 text-left text-xs uppercase tracking-wide text-slate-400">{title}</caption>
+      <tbody>
+        {rows.length === 0 && <tr><td className="p-1 text-slate-400">Personne pour l’instant.</td></tr>}
+        {rows.map(([code, n]) => (
+          <tr key={code} className="border-t border-slate-700">
+            <td className="p-1">{flag(code)} {countryName(code)}</td>
+            <td className="p-1 text-right font-bold">{n.toLocaleString('fr-FR')}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 /** Small amounts keep a third decimal, otherwise early days all read "0,00 $". */
 const usd = (n: number) => `${n.toFixed(n > 0 && n < 1 ? 3 : 2).replace('.', ',')} $`;
 const int = (n: number) => n.toLocaleString('fr-FR');
@@ -35,6 +72,7 @@ function totals(days: AdDayRow[], within: number) {
 /** Ad counter dashboard: what would have been shown and what it would have paid. */
 export default function StatsView() {
   const [days, setDays] = useState<AdDayRow[] | null>(null);
+  const [players, setPlayers] = useState<PlayerStats | null>(null);
   const [error, setError] = useState('');
   const [ecpm, setEcpm] = useState<Ecpm>(DEFAULT_ECPM);
 
@@ -43,7 +81,10 @@ export default function StatsView() {
     setEcpm(loadEcpm());
     fetch(`${apiBase()}/api/stats`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((body: { days: AdDayRow[] }) => setDays(body.days))
+      .then((body: { days: AdDayRow[]; players?: PlayerStats }) => {
+        setDays(body.days);
+        setPlayers(body.players ?? null);
+      })
       .catch(() => setError('Impossible de lire les statistiques. Vérifie ta connexion puis recharge la page.'));
   }, []);
 
@@ -65,12 +106,36 @@ export default function StatsView() {
     <main className="h-dvh overflow-y-auto bg-slate-900 text-slate-100">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
         <header>
-          <h1 className="text-2xl font-bold text-amber-400">Statistiques des pubs</h1>
+          <h1 className="text-2xl font-bold text-amber-400">Statistiques</h1>
           <p className="text-sm text-slate-400">Pubs qui <strong>auraient</strong> été affichées (promo maison pour l’instant). Jours en heure UTC.</p>
         </header>
 
         {error && <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm">{error}</p>}
         {!days && !error && <p className="text-slate-400">Chargement…</p>}
+
+        {players && (
+          <section data-players className="rounded-xl bg-slate-800 p-4">
+            <h2 className="mb-3 font-bold">Joueurs</h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {([
+                ['Aujourd’hui', players.today],
+                ['7 jours', players.week],
+                ['30 jours', players.month],
+                ['En ligne maintenant', players.online],
+              ] as const).map(([label, n]) => (
+                <div key={label} className="rounded-lg bg-slate-900 p-3">
+                  <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
+                  <p className="text-2xl font-bold tabular-nums">{int(n)}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-slate-400">Appareils uniques (application et site). Aucun nom ni adresse IP n’est enregistré.</p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <CountryTable title="Pays aujourd’hui" counts={players.countries.today} testId="data-country-today" />
+              <CountryTable title="Pays sur 30 jours" counts={players.countries.month} testId="data-country-month" />
+            </div>
+          </section>
+        )}
 
         {e && week && month && (
           <section className="grid gap-3 sm:grid-cols-3">
