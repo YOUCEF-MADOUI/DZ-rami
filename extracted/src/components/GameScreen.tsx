@@ -727,7 +727,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           </div>
           {/* 1.4.0 bottom row: CHOP and contextual actions on the left of the hand,
               PIOCHER / DÉFAUSSER on the right. Same buttons, same conditions. */}
-          <div className="hand-row">
+          <div className="hand-row" style={{ "--hand-cards": orderedHand.length } as CSSProperties}>
           <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {isMyTurn && phase === 'must_draw' && availableActions?.canChop && <button onClick={actions.chop} className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">✋ CHOP</button>}
             {isMyTurn && phase === 'playing' && (<>

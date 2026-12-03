@@ -614,7 +614,7 @@ export default function OnlineGameScreen({
           </div>
           {/* 1.4.0 bottom row, identical to the local screen: CHOP and contextual
               actions on the left of the hand, PIOCHER / DÉFAUSSER on the right. */}
-          <div className="hand-row">
+          <div className="hand-row" style={{ "--hand-cards": cards.length } as CSSProperties}>
           <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {mine && game.turnPhase === "must_draw" && actions?.canChop && (
               <button

@@ -40,9 +40,13 @@ html, body {
  * old WebViews that do not know `dvh` yet.
  */
 .app-shell {
-  height: 100vh;
-  height: 100dvh;
+  /* 1.4.1: fill the body's content box. The body keeps the notch / bars clear
+     with its safe-area padding; 100vw / 100dvh here overflowed by those
+     insets (right column and hand cut on landscape phones with a cutout). */
+  width: 100%;
+  height: 100%;
 }
+html, body { height: 100vh; height: 100dvh; }
 
 /* House / ad banner: 50 px (AdMob standard banner). The body already keeps
    the gesture bar clear with its safe-area padding. */
@@ -698,8 +702,9 @@ body {
 
 /* ── 1.4.1: ⓘ info button and panel ──────────────────────────────────────── */
 .info-panel {
-  position:absolute; right:0; top:calc(100% + 6px); z-index:60;
-  width:min(320px, calc(100vw - 16px)); max-height:min(70vh, 480px); overflow-y:auto;
+  /* Fixed to the viewport so it never runs off a short landscape screen. */
+  position:fixed; right:8px; top:56px; z-index:60;
+  width:min(320px, calc(100vw - 16px)); max-height:min(480px, calc(100dvh - 72px)); overflow-y:auto;
   padding:10px 12px; border:1px solid #334155; border-radius:12px;
   background:#0f172a; color:#e2e8f0; font-size:12px; line-height:1.35; text-align:left;
   box-shadow:0 10px 30px rgba(0,0,0,.5);
@@ -707,6 +712,7 @@ body {
 @keyframes info-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(56,189,248,.7); } 50% { box-shadow:0 0 0 6px rgba(56,189,248,0); } }
 .info-pulse { animation:info-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .info-pulse { animation:none; outline:2px solid #38bdf8; } }
+@media (orientation: landscape) and (max-height: 500px) { .info-panel { top:8px; right:96px; max-height:calc(100dvh - 16px); } }
 
 /* ── 1.4.1: compact online status during a game ──────────────────────────── */
 .online-status-compact { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:2px 10px; min-height:20px; position:relative; }
@@ -716,3 +722,28 @@ body {
 
 /* ── 1.4.1: the magnifier shows only the combinations and the hand ──────── */
 .discard-dock[data-zoom-hidden] { display:none !important; }
+
+/* ── 1.4.1: layout on every screen size ──────────────────────────────────── */
+.game-info [data-game-info], .voice-mic [data-voice-mic] { min-width:38px; font-size:16px; line-height:1; }
+/* The sort bar wraps instead of scrolling ("4 combinaisons détectées" stays visible). */
+.hand-sortbar { flex-wrap:wrap; overflow-x:visible !important; row-gap:2px; }
+/* Narrow portrait phones: Menu and Quitter show only their icon. */
+@media (max-width:419px) { .game-side .side-label { display:none; } }
+/* PC and tablets: CHOP · hand · PIOCHER on one row, centred, next to the hand. */
+@media (min-width:768px) and (min-height:501px) {
+  .hand-row {
+    /* The hand column is as wide as the fan needs (cards + room for group
+       gaps), so CHOP and PIOCHER sit right beside the cards. */
+    --row-card:clamp(64px, 6vw, 76px);
+    grid-template-columns:auto minmax(0, calc(var(--row-card) * (2.6 + (var(--hand-cards, 14) - 1) * 0.3) + 24px)) auto;
+    grid-template-areas:"left hand right"; justify-content:center; align-items:center; column-gap:10px;
+  }
+  .hand-row > [data-actions-left] { justify-content:flex-end !important; max-width:min(34vw,420px); }
+}
+/* Landscape phones: same idea, the hand stays in the middle with its buttons. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-layout .hand-row {
+    grid-template-columns:auto auto minmax(0, calc(46px * (2.6 + (var(--hand-cards, 14) - 1) * 0.345) + 16px)) auto;
+    justify-content:center;
+  }
+}

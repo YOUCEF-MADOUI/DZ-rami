@@ -18,7 +18,7 @@ export default function GameSideColumn({ onMenu, onStats, suite, info, extra }: 
   const [visible] = useState(showSuite);
   return (
     <div data-game-side className="game-side flex flex-col items-stretch gap-1.5">
-      <button data-side-menu onClick={onMenu} className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-sm font-bold text-amber-400">← Menu</button>
+      <button data-side-menu onClick={onMenu} className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-sm font-bold text-amber-400" aria-label="Menu">← <span className="side-label">Menu</span></button>
       <button data-side-stats onClick={onStats} aria-label="Scores" className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-base">📊</button>
       {visible && (
         <div data-side-suite className="rounded-lg bg-slate-900/80 px-2 py-1 text-center text-[11px] text-slate-300 tabular-nums">
