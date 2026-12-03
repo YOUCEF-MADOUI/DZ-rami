@@ -86,6 +86,8 @@ export class VoiceMesh {
   private nonce = randomNonce();
   private mic: MediaStream | null = null;
   private cam: MediaStream | null = null;
+  /** Counts camera() calls, so only the latest one keeps the camera it opens. */
+  private camCall = 0;
   private ice: Promise<RTCIceServer[]> | null = null;
   private muted = false;
   private closed = false;
@@ -384,24 +386,26 @@ export class VoiceMesh {
 
   /** 1.5.0: camera on/off. The camera is requested on the first "on" only, and released on "off". */
   async camera(on: boolean): Promise<"ok" | "denied"> {
+    // The last call wins: a camera that finishes opening after a later on/off is released.
+    const call = ++this.camCall;
     if (on) {
       if (!this.cam) {
         if (!this.deps.getCam) return "denied";
+        let stream: MediaStream;
         try {
-          this.cam = await this.deps.getCam();
+          stream = await this.deps.getCam();
         } catch {
           return "denied";
         }
-        if (this.closed) {
-          for (const track of this.cam.getTracks()) track.stop();
-          this.cam = null;
-          return "ok";
-        }
+        if (call !== this.camCall || this.closed || this.cam) {
+          for (const track of stream.getTracks()) track.stop();
+          if (call !== this.camCall || this.closed) return "ok";
+        } else this.cam = stream;
       }
-      const track = this.cam.getVideoTracks()[0] ?? null;
-      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(track);
+      const track = this.cam!.getVideoTracks()[0] ?? null;
+      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(track).catch(() => {});
     } else if (this.cam) {
-      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(null);
+      for (const peer of this.peers.values()) if (peer.videoSender) await peer.videoSender.replaceTrack(null).catch(() => {});
       for (const track of this.cam.getTracks()) track.stop();
       this.cam = null;
     }

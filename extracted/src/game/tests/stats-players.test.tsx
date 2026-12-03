@@ -29,6 +29,13 @@ describe('visit log', () => {
     expect(isDevice(42)).toBe(false);
   });
 
+  it('writes a visit row once per device and day, however often it says hello (review 1.5.0)', () => {
+    const kv = memoryKv();
+    const put = vi.spyOn(kv, 'put');
+    for (let i = 0; i < 50; i++) recordVisit(kv, dev(1), 'DZ', T0 + i * 1000);
+    expect(put.mock.calls.filter(([k]) => String(k).startsWith('visit:'))).toHaveLength(1);
+  });
+
   it('counts the same device once per day, and aggregates countries', () => {
     const kv = memoryKv();
     recordVisit(kv, dev(1), 'DZ', T0);

@@ -292,6 +292,37 @@ describe('VoiceMesh both ways and camera (1.5.0)', () => {
     expect(t.a.localVideo()).toBeNull();
   });
 
+  it('on, off, on while the camera is still opening: one camera kept, every other one released (review 1.5.0)', async () => {
+    const t = pair();
+    await connect(t);
+    const streams: { track: { kind: string; enabled: boolean; stop: ReturnType<typeof vi.fn> } }[] = [];
+    const waiting: (() => void)[] = [];
+    t.getCam.mockImplementation(() => new Promise<MediaStream>(resolve => {
+      const track = { kind: 'video', enabled: true, stop: vi.fn() };
+      streams.push({ track });
+      waiting.push(() => resolve({ getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream));
+    }));
+    const first = t.a.camera(true);
+    const off = t.a.camera(false);
+    const second = t.a.camera(true);
+    await off;
+    for (const go of waiting) go();
+    await Promise.all([first, second]);
+    const live = streams.filter(s => s.track.stop.mock.calls.length === 0);
+    expect(live).toHaveLength(1);
+    expect(t.a.localVideo()?.getVideoTracks()[0]).toBe(live[0].track);
+    await t.a.camera(false);
+    expect(streams.every(s => s.track.stop.mock.calls.length > 0)).toBe(true);
+  });
+
+  it('a closed connection does not break camera(): it still answers and notifies (review 1.5.0)', async () => {
+    const t = pair();
+    await connect(t);
+    offererPc().videoSender.replaceTrack = vi.fn(async () => { throw new Error('closed'); });
+    await expect(t.a.camera(true)).resolves.toBe('ok');
+    await expect(t.a.camera(false)).resolves.toBe('ok');
+  });
+
   it('a refused camera answers "denied"', async () => {
     const t = pair({ camDenied: true });
     await connect(t);

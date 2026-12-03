@@ -35,8 +35,11 @@ export function countryCode(value: unknown): string {
 }
 
 export function recordVisit(kv: VisitKv, device: string, country: string, now: number): void {
-  kv.put(`visit:${utcDay(now)}:${device}`, countryCode(country));
   const today = utcDay(now);
+  const key = `visit:${today}:${device}`;
+  // One write per device and day: repeated hellos cost a read, not a write (free-plan quota).
+  if (kv.get(key) !== undefined) return;
+  kv.put(key, countryCode(country));
   if (kv.get(PRUNED_KEY) === today) return;
   const oldest = utcDay(now - (KEEP_DAYS - 1) * DAY);
   for (const [key] of kv.list({ prefix: "visit:" })) if (key.slice(6, 16) < oldest) kv.delete(key);

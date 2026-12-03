@@ -22,6 +22,10 @@ describe('voicePeerIds', () => {
   it('is empty for a spectator', () => {
     expect(voicePeerIds(room, true)).toEqual([]);
   });
+  it('keeps a player a robot replaces on timeout: he may still be there (review 1.5.0)', () => {
+    const standIn = { ...room, leftSeats: [{ slot: 2, name: 'Bob', standIn: true }, { slot: 4, name: 'Karim' }] };
+    expect(voicePeerIds(standIn)).toEqual(['player-2']);
+  });
   it('never calls a robot (1.5.0)', () => {
     const withBot = { viewerId: 'player-0', members: [
       { playerId: 'player-0', connected: true },

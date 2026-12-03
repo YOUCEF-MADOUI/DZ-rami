@@ -86,6 +86,38 @@ describe("robots in online tables", () => {
     }
   });
 
+  it("a robot turn that throws stops only its own table, never the others (review 1.5.0)", () => {
+    const { svc, host, cmd } = setup({ playerCount: 2 });
+    cmd(host, { command: "addBot", slot: 1, difficulty: "normal" });
+    cmd(host, { command: "ready", ready: true });
+    cmd(host, { command: "start" });
+    const host2 = svc.session().token;
+    cmd(host2, { command: "create", name: "Zed", tableName: "Other", private: false, config: { playerCount: 2 } });
+    cmd(host2, { command: "addBot", slot: 1, difficulty: "normal" });
+    cmd(host2, { command: "ready", ready: true });
+    cmd(host2, { command: "start" });
+    for (const token of [host, host2]) {
+      // Hand the turn to the robot: the human discards if he starts.
+      const game = svc.snapshot(token).room!.game!;
+      if (game.currentPlayerId === game.viewerId) cmd(token, { command: "action", action: { type: "discard", cardId: game.localHand[0].id } });
+    }
+    expect(Object.values(data(svc).rooms).every((r) => r.state!.currentPlayerIndex === 1)).toBe(true);
+    const spy = vi.spyOn(ai, "executeAITurn").mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(() => svc.tick()).not.toThrow();
+      const after = Object.values(data(svc).rooms);
+      expect(after.filter((r) => r.state!.currentPlayerIndex === 1)).toHaveLength(1);
+      // The failing table is not retried at the same revision: no hot loop.
+      expect(svc.nextTick()).not.toBe(1200);
+    } finally {
+      spy.mockRestore();
+      error.mockRestore();
+    }
+  });
+
   it("really plays a robot turn with the solo AI", () => {
     const { svc, host, cmd } = setup({ playerCount: 2 });
     cmd(host, { command: "addBot", slot: 1, difficulty: "normal" });

@@ -9,7 +9,9 @@ import type { Env } from "./index";
 /** TURN credential requests per session per minute (one per connection attempt is plenty). */
 const TURN_PER_MINUTE = 5;
 /** Daily « hello » posts per address per minute (one per device per day is normal). */
-const HELLO_PER_MINUTE = 30;
+const HELLO_PER_MINUTE = 10;
+/** /api/stats reads per address per minute (the page loads it once). */
+const STATS_PER_MINUTE = 20;
 
 interface Attachment {
   token?: string;
@@ -32,7 +34,7 @@ export class RamiServer extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now());
       this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {
-        afterCommand: () => void this.scheduleBots(),
+        afterCommand: () => void this.scheduleBots().catch((error) => console.error("alarm scheduling failed", error)),
       });
     });
   }
@@ -181,7 +183,14 @@ export class RamiServer extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (new URL(request.url).pathname === "/api/stats") return this.stats();
+    if (new URL(request.url).pathname === "/api/stats") {
+      try {
+        this.service.rate(`stats:${request.headers.get("CF-Connecting-IP") ?? "?"}`, STATS_PER_MINUTE);
+      } catch {
+        return Response.json({ error: "Trop de demandes." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+      }
+      return this.stats();
+    }
     if (new URL(request.url).pathname === "/api/turn") return this.turn(request);
     if (new URL(request.url).pathname === "/api/hello") return this.hello(request);
     const pair = new WebSocketPair();

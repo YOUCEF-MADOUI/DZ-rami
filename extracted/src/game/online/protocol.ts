@@ -65,7 +65,8 @@ export interface RoomView extends RoomSummary {
   allowReplacement: boolean;
   spectators: RoomSpectator[];
   /** Seats whose owner explicitly left a started game, with their position. */
-  leftSeats: { slot: number; name: string }[];
+  /** Seats a spectator may take; `standIn`: a robot plays it on timeout, the player may still be there. */
+  leftSeats: { slot: number; name: string; standIn?: boolean }[];
   /** True when this spectator may take a seat right now. */
   canReplace: boolean;
   canReplaceSlot?: number;

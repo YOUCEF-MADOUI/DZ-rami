@@ -2,7 +2,7 @@
 export interface VoiceRoom {
   viewerId: string;
   members: { playerId: string; connected: boolean; bot?: unknown }[];
-  leftSeats?: { slot: number }[];
+  leftSeats?: { slot: number; standIn?: boolean }[];
 }
 
 /**
@@ -12,7 +12,8 @@ export interface VoiceRoom {
  */
 export function voicePeerIds(room: VoiceRoom, spectator = false): string[] {
   if (spectator) return [];
-  const left = new Set((room.leftSeats ?? []).map((s) => `player-${s.slot}`));
+  // A seat a robot plays on timeout keeps its voice: the player may still be at the table.
+  const left = new Set((room.leftSeats ?? []).filter((s) => !s.standIn).map((s) => `player-${s.slot}`));
   return room.members
     .filter((m) => m.connected && !m.bot && m.playerId !== room.viewerId && !left.has(m.playerId))
     .map((m) => m.playerId);

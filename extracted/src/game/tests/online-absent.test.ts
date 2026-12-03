@@ -104,6 +104,31 @@ describe("absent-player countdown", () => {
     expect(current()).toBe(other(absent));
   });
 
+  it("a player who quits is played by the robot when his time runs out (review 1.5.0)", () => {
+    const { svc, clock, tokens, current, other, cmd } = table({ absentMinutes: 1 });
+    const gone = current();
+    const present = tokens[other(gone)];
+    cmd(tokens[gone], { command: "leave" });
+    clock.advance(61 * SEC);
+    svc.touch(present);
+    expect(svc.nextTick()).toBe(0);
+    svc.tick();
+    // Read the table as the player who stayed (the one who quit has no table any more).
+    expect(svc.snapshot(present).room!.game!.currentPlayerId).toBe(other(gone));
+  });
+
+  it("a stand-in seat stays in the voice: leftSeats says it was taken over, not left (review 1.5.0)", () => {
+    const { svc, clock, tokens, current, other } = table({ absentMinutes: 1 });
+    const absent = current();
+    const present = tokens[other(absent)];
+    clock.advance(61 * SEC);
+    svc.touch(present);
+    svc.touch(tokens[absent]);
+    svc.tick();
+    const seat = svc.snapshot(present).room!.leftSeats.find((s) => `player-${s.slot}` === absent)!;
+    expect(seat.standIn).toBe(true);
+  });
+
   it("never expires when the timer is off", () => {
     const { svc, clock, tokens, current, other } = table({ absentMinutes: 0 });
     const present = tokens[other(current())];

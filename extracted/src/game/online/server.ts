@@ -430,7 +430,7 @@ export class OnlineService {
       const viewerId = member ? `player-${member.slot}` : "";
       const leftSeats = room.members
         .filter((m) => m.left || m.standIn)
-        .map((m) => ({ slot: m.slot, name: m.name }));
+        .map((m) => ({ slot: m.slot, name: m.name, ...(m.standIn && !m.left ? { standIn: true } : {}) }));
       const canReplace = Boolean(
         !member && watcher && room.allowReplacement && leftSeats.length > 0,
       );
@@ -529,7 +529,8 @@ export class OnlineService {
     if (!room.absentMinutes || !state || state.phase !== "playing" || !state.turnState) return null;
     const id = state.players[state.currentPlayerIndex]?.id;
     const member = room.members.find((m) => `player-${m.slot}` === id);
-    if (!member || member.bot || member.standIn || member.left || room.robotTurn === id) return null;
+    // A player who quit counts as absent too: without it his turn would wait forever.
+    if (!member || member.bot || member.standIn || room.robotTurn === id) return null;
     return (room.turnSince ?? room.updated) + room.absentMinutes * 60000;
   }
   private absentView(room: Room): { absent?: { playerId: string; leftMs: number } } {
@@ -589,13 +590,21 @@ export class OnlineService {
         const bot = this.botTurn(room);
         if (!bot) continue;
         const state = room.state!;
-        const played = executeAITurn({ ...state, config: { ...state.config, aiDifficulty: bot.difficulty } });
-        if (played === state || played.actionHistory === state.actionHistory && played.currentPlayerIndex === state.currentPlayerIndex) {
+        let updated: NonNullable<Room["state"]>;
+        try {
+          const played = executeAITurn({ ...state, config: { ...state.config, aiDifficulty: bot.difficulty } });
+          if (played === state || played.actionHistory === state.actionHistory && played.currentPlayerIndex === state.currentPlayerIndex) {
+            this.stuck.set(room.id, room.revision);
+            continue;
+          }
+          updated = { ...played, config: state.config };
+          assertDeckIntegrity(updated);
+        } catch (error) {
+          // One broken table must not stop the robots and countdowns of all the others.
+          console.error("robot turn failed", room.id, error);
           this.stuck.set(room.id, room.revision);
           continue;
         }
-        const updated = { ...played, config: state.config };
-        assertDeckIntegrity(updated);
         this.markTurn(room, state, updated);
         room.state = updated;
         room.revision++;
