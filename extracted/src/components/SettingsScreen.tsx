@@ -8,7 +8,7 @@ import {
 } from "@/game/core/types";
 import GameRulesFields from "./rules/GameRulesFields";
 import { setSoundOn, soundOn } from "@/game/audio/sounds";
-import { setShowSuite, showSuite } from "@/game/ui/prefs";
+import { resetTutorial, setShowSuite, showSuite } from "@/game/ui/prefs";
 
 interface Props {
   config: GameConfig;
@@ -23,9 +23,11 @@ interface Props {
     table: string;
     detail?: string;
   };
+  /** 1.5.0: « Revoir le tutoriel » — the tutorial preference is reset first. */
+  onReplayTutorial?: () => void;
 }
 
-export default function SettingsScreen({ config, onSave, onBack, preGame }: Props) {
+export default function SettingsScreen({ config, onSave, onBack, preGame, onReplayTutorial }: Props) {
   const [localConfig, setLocalConfig] = useState<GameConfig>({ ...config });
   // Sound is a device preference, saved at once (not part of the game rules).
   const [sound, setSound] = useState(soundOn);
@@ -96,6 +98,16 @@ export default function SettingsScreen({ config, onSave, onBack, preGame }: Prop
           <span className={suiteShown ? "text-emerald-300 font-bold" : "text-slate-400 font-bold"}>
             {suiteShown ? "👁 SUITE affichée" : "🙈 SUITE masquée"}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { resetTutorial(); onReplayTutorial?.(); }}
+          data-replay-tutorial
+          className="w-full flex items-center justify-between bg-slate-800 rounded-lg p-3 text-sm"
+        >
+          <span className="text-slate-200 font-bold">Revoir le tutoriel</span>
+          <span className="text-amber-300 font-bold">📖 Voix, caméra, Wi-Fi</span>
         </button>
 
         {/* Seuils */}

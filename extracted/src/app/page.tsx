@@ -8,6 +8,7 @@ import { normalizeVariantConfig } from '@/game/core/team-rules';
 import OnlineLobby from '@/components/online/OnlineLobby';
 import HomeScreen, { type HomeDraft } from '@/components/HomeScreen';
 import SettingsScreen from '@/components/SettingsScreen';
+import { StartupTutorial } from '@/components/Tutorial';
 import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
@@ -59,6 +60,8 @@ function App() {
   },[]);
   const [gameKey, setGameKey] = useState(0);
   const [showShare, setShowShare] = useState(false);
+  // Bumped by « Revoir le tutoriel »: remounts the tutorial, which re-reads the preference.
+  const [tutorialKey, setTutorialKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -193,6 +196,7 @@ function App() {
           config={config}
           preGame={pendingStart ? { table: startLabel, detail: startDetail } : undefined}
           onSave={saveSettings}
+          onReplayTutorial={() => setTutorialKey(k => k + 1)}
           onBack={() => {
             // Back from a pending game returns to its setup, not to the main menu.
             setMenuMode(pendingStart ? menuMode : 'menu');
@@ -221,6 +225,7 @@ function App() {
       )}
       </div>
       {showShare && <ShareScreen onClose={() => setShowShare(false)} />}
+      <StartupTutorial key={tutorialKey} />
       {/* Portrait only: the bottom of the screen is the banner slot. */}
       <AdBanner />
     </div>

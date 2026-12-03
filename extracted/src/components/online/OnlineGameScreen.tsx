@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
+import WifiNotice from "../WifiNotice";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
@@ -395,6 +396,7 @@ export default function OnlineGameScreen({
         }
       />
       <div className="game-notices">
+      <WifiNotice />
       {spectator && (
         <div
           className="local-player-summary px-3 py-0.5 bg-slate-900/60 text-[10px] text-sky-200"

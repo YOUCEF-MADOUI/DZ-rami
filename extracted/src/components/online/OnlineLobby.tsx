@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
+import WifiNotice from "../WifiNotice";
 import type { GameConfig } from "@/game/core/types";
 import type { OnlineAction, OnlineSnapshot } from "@/game/online/protocol";
 import { useOnlineConnection } from "@/game/hooks/useOnlineConnection";
@@ -253,6 +254,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
         </h2>
         <div className="w-16" />
       </div>
+      <div className="px-4 pt-2 empty:hidden"><WifiNotice /></div>
       {banner}
       <div className="flex-1 overflow-y-auto p-4">
         {!snapshot && (
