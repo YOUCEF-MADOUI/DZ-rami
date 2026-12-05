@@ -19,6 +19,7 @@
     "test:online-rules": "tsx src/game/tests/online-rules-tests.ts",
     "test:online-seat": "tsx src/game/tests/online-seat-tests.ts",
     "test:vitest": "vitest run",
+    "push:keys": "node scripts/vapid-keys.mjs",
     "worker:dev": "npm --prefix worker run dev",
     "worker:test": "npm --prefix worker test",
     "worker:deploy": "npm --prefix worker run deploy"
@@ -26,6 +27,7 @@
   "dependencies": {
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.10",
+    "@capacitor/push-notifications": "^7.0.7",
     "@capacitor/share": "^7.0.4",
     "@noble/hashes": "^1.8.0",
     "@types/qrcode": "^1.5.6",

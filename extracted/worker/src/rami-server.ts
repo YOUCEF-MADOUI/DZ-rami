@@ -6,6 +6,7 @@ import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/
 import { isDevice, playerStats, recordVisit } from "../../src/game/stats/visits";
 import { SocialService } from "../../src/game/online/social";
 import { randomHex } from "../../src/game/online/platform";
+import { createPushSender, vapidFromEnv } from "../../src/game/online/push/sender";
 import type { Env } from "./index";
 
 /** TURN credential requests per session per minute (one per connection attempt is plenty). */
@@ -45,9 +46,24 @@ export class RamiServer extends DurableObject<Env> {
       this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {
         afterCommand: () => void this.scheduleBots().catch((error) => console.error("alarm scheduling failed", error)),
         social: this.social,
+        notify: (profile, event) => {
+          // Best effort, after the reply: the object stays alive until it is sent.
+          ctx.waitUntil(this.push(profile, event));
+        },
       });
     });
   }
+
+  /** 1.7.0: notifications to players with no open connection (no-op without keys). */
+  private push = createPushSender(
+    {
+      vapid: vapidFromEnv(this.env.VAPID_PUBLIC_KEY, this.env.VAPID_PRIVATE_KEY),
+      subject: `https://${this.env.PUBLIC_HOST || "rami.livereon.com"}`,
+      fcmAccount: this.env.FCM_SERVICE_ACCOUNT,
+    },
+    (input, init) => fetch(input, init),
+    (profileId, kind, value) => this.social.dropPush(profileId, kind, value),
+  );
 
   /**
    * Ad counter: one storage row per UTC day (`ads:YYYY-MM-DD`). Reports are

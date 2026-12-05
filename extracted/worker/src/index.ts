@@ -12,6 +12,11 @@ export interface Env {
   /** Cloudflare Realtime TURN key (secrets set by the owner with `wrangler secret put`). */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** 1.7.0 Web Push: public VAPID key (var) and its private scalar (secret). */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** 1.7.0 FCM (APK notifications): Firebase service account JSON (secret). */
+  FCM_SERVICE_ACCOUNT?: string;
 }
 
 /** Origins allowed to open the WebSocket. */
@@ -48,6 +53,12 @@ export default {
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
     if (url.pathname === "/version.json") return versionManifest(request, env);
+    if (url.pathname === "/api/push-key")
+      // 1.7.0: public VAPID key for the site's push subscription (empty = notifications off).
+      return Response.json(
+        { key: env.VAPID_PRIVATE_KEY ? env.VAPID_PUBLIC_KEY ?? "" : "" },
+        { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } },
+      );
     if (url.pathname === "/api/turn") {
       // The app (https://localhost) sends an Authorization header: answer the preflight.
       if (request.method === "OPTIONS")

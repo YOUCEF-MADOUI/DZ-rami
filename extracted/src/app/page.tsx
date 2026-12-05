@@ -25,6 +25,7 @@ import PseudoGate from '@/components/social/PseudoGate';
 import PlayersScreen from '@/components/social/PlayersScreen';
 import SocialOverlay from '@/components/social/SocialOverlay';
 import ProfileSettings from '@/components/social/ProfileSettings';
+import NotificationToggle from '@/components/social/NotificationToggle';
 
 type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local' | 'players';
 type MenuMode = 'menu' | 'solo' | 'multi';
@@ -211,6 +212,7 @@ function App() {
         <PlayersScreen
           onBack={() => { setMenuMode('menu'); setScreen('home'); }}
           onCreateTable={() => whenOnline(() => setScreen('online'))}
+          notifications={<NotificationToggle />}
         />
       )}
       {screen === 'online' && <OnlineLobby config={config} pseudo={social?.me?.pseudo} inviteRoom={inviteRoom} onInviteHandled={()=>setInviteRoom(undefined)} onBack={()=>{setMenuMode('menu');setScreen('home');}} onLocal={()=>{setMenuMode('multi');setScreen('local');}}/>}

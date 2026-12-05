@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // /ws, /healthz and /api/stats must reach the Worker code, not the static assets.
-    "run_worker_first": ["/ws", "/healthz", "/api/stats", "/version.json", "/api/turn", "/api/hello"]
+    "run_worker_first": ["/ws", "/healthz", "/api/stats", "/version.json", "/api/turn", "/api/hello", "/api/push-key"]
   },
   "durable_objects": {
     "bindings": [{ "name": "RAMI", "class_name": "RamiServer" }]
@@ -22,6 +22,9 @@
     "PUBLIC_HOST": "rami.livereon.com",
     // Extra allowed origins, comma separated. Leave empty in production;
     // `.dev.vars` sets http://localhost:3000 for `wrangler dev`.
-    "DEV_ORIGINS": ""
+    "DEV_ORIGINS": "",
+    // 1.7.0 Web Push public key, written by `npm run push:keys` (the private key goes
+    // straight to `wrangler secret put VAPID_PRIVATE_KEY`). Empty = site notifications off.
+    "VAPID_PUBLIC_KEY": ""
   }
 }
