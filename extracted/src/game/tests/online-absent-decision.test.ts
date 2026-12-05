@@ -146,4 +146,25 @@ describe("absent player: decision (1.6.0)", () => {
     expect(roomOf(svc).state!.roundNumber).toBe(round + 1);
     expect(seat("player-2").standIn).toBe(true);
   });
+
+  it("a non-voter leaves after the other voted: the vote is applied (review 1.6.0)", () => {
+    const { svc, cmd, tokens, current, wait, seat, tokenOf } = table(3, { absentReplace: "vote" });
+    const absent = current();
+    const [voter, other] = tokens.filter((t) => t !== tokenOf(absent));
+    wait(61 * SEC, [tokenOf(absent)]);
+    cmd(voter, { command: "voteAbsent", playerId: absent });
+    cmd(other, { command: "leave" });
+    expect(seat(absent).standIn).toBe(true);
+  });
+
+  it("a non-voter goes offline: the next tick applies the vote (review 1.6.0)", () => {
+    const { svc, cmd, tokens, current, wait, seat, tokenOf } = table(3, { absentReplace: "vote" });
+    const absent = current();
+    const [voter, other] = tokens.filter((t) => t !== tokenOf(absent));
+    wait(61 * SEC, [tokenOf(absent)]);
+    cmd(voter, { command: "voteAbsent", playerId: absent });
+    wait(20 * SEC, [tokenOf(absent), other]);
+    svc.tick();
+    expect(seat(absent).standIn).toBe(true);
+  });
 });

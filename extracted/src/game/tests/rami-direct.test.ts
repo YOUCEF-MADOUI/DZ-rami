@@ -2,7 +2,7 @@
 // 1.6.0: rami direct (an opening must go out in the same turn) and dernière carte
 // (one card left: no CHOP of the previous player's discard).
 import { describe, it, expect } from 'vitest';
-import { canChop, chopCard, discard, getAvailableActions, ramiDirectBlocks, takeBackCombinations } from '../core/engine';
+import { canChop, chopCard, confirmOpening, discard, getAvailableActions, ramiDirectBlocks, takeBackCombinations } from '../core/engine';
 import { card, lay, playingState } from './engine-fixture';
 
 const OPEN = [{ ids: ['2h', '3h', '4h'], type: 'tierce' as const }];
@@ -75,5 +75,30 @@ describe('2 contre 2 follows the CHOP settings (1.6.0)', () => {
     state = { ...state, turnState: { ...state.turnState!, drawSource: 'deck', chopWasAvailableAtTurnStart: true } };
     state = lay(state, OPEN);
     expect(discard(state, '9c').players[0].status).toBe('not_opened');
+  });
+});
+
+describe('rami direct through Valider l’ouverture (review 1.6.0)', () => {
+  it('confirming an opening that leaves cards in hand is refused', () => {
+    let state = playingState({ ...rules, ramiDirect: true }, [loose(), [card('K', 'spades')]]);
+    state = lay(state, OPEN);
+    expect(confirmOpening(state)).toBe(state);
+    expect(discard(state, '9c')).toBe(state);
+  });
+
+  it('confirming then discarding the last card still goes out', () => {
+    const hand = [card('2', 'hearts'), card('3', 'hearts'), card('4', 'hearts'), card('9', 'clubs')];
+    let state = playingState({ ...rules, ramiDirect: true }, [hand, [card('K', 'spades')]]);
+    state = confirmOpening(lay(state, OPEN));
+    expect(state.players[0].status).toBe('opened');
+    const ended = discard(state, '9c');
+    expect(ended.phase === 'round_end' || ended.phase === 'game_end').toBe(true);
+  });
+
+  it('a SUITE starting at 0 stays 0 after a confirmed opening', () => {
+    let state = playingState(rules, [loose(), [card('K', 'spades')]]);
+    state = confirmOpening(lay(state, OPEN));
+    expect(state.players[0].status).toBe('opened');
+    expect(state.suite).toBe(0);
   });
 });

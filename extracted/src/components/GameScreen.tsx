@@ -15,7 +15,8 @@ import {
 } from '@/game/core/validation';
 import { detectHandGroups, moveBlock, MIN_LOCK_SIZE } from '@/game/core/hand-groups';
 import { planSelectionPlacement } from '@/game/core/selection-groups';
-import { hasPlayedMandatoryChopCard, REPORTABLE_FAULTS, getJokerAdditionChoices, canPlayerRecoverJoker } from '@/game/core/engine';
+import { hasPlayedMandatoryChopCard, REPORTABLE_FAULTS, getJokerAdditionChoices, canPlayerRecoverJoker, ruleRefusal } from '@/game/core/engine';
+import { DERNIERE_CARTE_REASON } from '@/game/core/variants';
 import CardView from './CardView';
 import ScoreBoard from './ScoreBoard';
 import StockEffects from './StockEffects';
@@ -188,6 +189,12 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   // must not be a dependency here.
   useEffect(() => { if (!initialState) actions.startGame(config, playerNames); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (message) { const t = setTimeout(() => setMessage(''), 5000); return () => clearTimeout(t); } }, [message]);
+  // Review 1.6.0: a discard refused by rami direct says why instead of doing nothing.
+  const tryDiscard = (cardId: string, faceDown: boolean) => {
+    const refusal = gameState ? ruleRefusal(gameState, cardId) : null;
+    if (refusal) { setMessage(refusal); return; }
+    actions.discardCard(cardId, faceDown);
+  };
 
   const humanCards = gameState?.players[activeIndex]?.hand ?? EMPTY_HAND;
   /**
@@ -309,7 +316,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     // A natural auto-detected group may still be moved card-by-card. Only a
     // manually locked set must stay together during an external drop.
     if (lockedSetForCard(cid)) { setMessage('Déverrouillez le groupe avant de déplacer cette carte seule'); return; }
-    actions.discardCard(cid, !c.isJoker);
+    tryDiscard(cid, !c.isJoker);
   }, [humanCards, actions, lockedSetForCard]);
   const canHumanAddToCombo = useCallback((combo: Combination, card: GameCard) => {
     if (!gameState) return false;
@@ -356,7 +363,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
         return true;
       }
       const card = humanCards.find(item => item.id === cardId);
-      if (card) actions.discardCard(cardId, !card.isJoker);
+      if (card) tryDiscard(cardId, !card.isJoker);
       return true;
     }
 
@@ -415,7 +422,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const handleDiscard = () => {
     if (selectedCards.length !== 1) return;
     const c = hp.hand.find(x => x.id === selectedCards[0]); if (!c) return;
-    actions.discardCard(selectedCards[0], !c.isJoker);
+    tryDiscard(selectedCards[0], !c.isJoker);
   };
 
   const committedHumanCombos = tableCombinations(gameState.tableCombinations.filter(combo => combo.ownerId === hp.id));
@@ -730,6 +737,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           <div className="hand-row" style={{ "--hand-cards": orderedHand.length } as CSSProperties}>
           <div data-actions-left className="hand-actions flex flex-wrap gap-1.5 p-1.5 items-center">
             {isMyTurn && phase === 'must_draw' && availableActions?.canChop && <button onClick={actions.chop} className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">✋ CHOP</button>}
+            {isMyTurn && phase === 'must_draw' && !availableActions?.canChop && gameState.config.derniereCarte && hp.hand.length === 1 && <button data-chop-blocked disabled title={DERNIERE_CARTE_REASON} className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 opacity-60">✋ CHOP · {DERNIERE_CARTE_REASON}</button>}
             {isMyTurn && phase === 'playing' && (<>
               {multiPlacements && <button onClick={handlePlaceAll} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0" data-place-all-combinations>
                 🃏 Poser les combinaisons ({multiPlacements.length})

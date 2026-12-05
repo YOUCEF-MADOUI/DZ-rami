@@ -54,6 +54,7 @@ import DiscardEffects from "../DiscardEffects";
 import FittedTable from "../FittedTable";
 import BasePile from "../BasePile";
 import ScoreBoard from "../ScoreBoard";
+import { DERNIERE_CARTE_REASON } from "@/game/core/variants";
 /** Same label the local screen shows for a chosen Joker slot. */
 function jokerPlacementLabel(placement: JokerPlacement): string {
   return `${placement.represents.rank}${SUIT_SYMBOLS[placement.represents.suit]}`;
@@ -479,10 +480,11 @@ export default function OnlineGameScreen({
               <button
                 data-vote-absent
                 className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
-                disabled={disabled || due.voted}
+                // Review 1.6.0: once unanimous (someone left), pressing again confirms.
+                disabled={disabled || (due.voted && due.votes < due.needed)}
                 onClick={() => void act({ type: "voteAbsent", playerId: due.playerId })}
               >
-                {due.voted ? "✅ Voté" : "Voter pour remplacer"} {due.name} ({due.votes} / {due.needed})
+                {due.voted ? (due.votes >= due.needed ? "Confirmer le remplacement de" : "✅ Voté") : "Voter pour remplacer"} {due.name} ({due.votes} / {due.needed})
               </button>
             )}
           </div>
@@ -694,6 +696,16 @@ export default function OnlineGameScreen({
                 className="btn-primary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800"
               >
                 ✋ CHOP
+              </button>
+            )}
+            {mine && game.turnPhase === "must_draw" && !actions?.canChop && !!game.config.derniereCarte && game.localHand.length === 1 && (
+              <button
+                data-chop-blocked
+                disabled
+                title={DERNIERE_CARTE_REASON}
+                className="btn-secondary min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 opacity-60"
+              >
+                ✋ CHOP · {DERNIERE_CARTE_REASON}
               </button>
             )}
             {mine && game.turnPhase === "playing" && (

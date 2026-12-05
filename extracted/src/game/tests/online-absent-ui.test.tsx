@@ -87,4 +87,12 @@ describe('absent player decision bar (1.6.0)', () => {
     expect(host!.querySelector('[data-replace-absent]')).toBeNull();
     expect(host!.querySelector('[data-absent-due]')?.textContent).toContain('Amine');
   });
+
+  it('a unanimous vote can be confirmed again (review 1.6.0)', () => {
+    const room = roomWithTable();
+    mount({ ...room, absentReplace: 'vote', absentDue: [{ playerId: room.members[1].playerId, name: 'Amine', votes: 1, needed: 1, canDecide: true, voted: true }] });
+    const btn = host!.querySelector<HTMLButtonElement>('[data-vote-absent]')!;
+    expect(btn.disabled).toBe(false);
+    expect(btn.textContent).toContain('Confirmer le remplacement de Amine');
+  });
 });

@@ -658,6 +658,30 @@ export class OnlineService {
     if (room.absentVotes) delete room.absentVotes[id];
     return this.startIfAllReady(room) ?? `Un robot joue à la place de ${due.name}.`;
   }
+  /**
+   * Review 1.6.0: what the table can settle without a new click — the next
+   * round when every seat counts as ready (someone left), or a vote that became
+   * unanimous because a non-voter left or went offline.
+   */
+  private pendingSettle(room: Room): { start: true } | { due: Member } | null {
+    if (room.state?.phase === "round_end" && room.members.every(countsReadyNext)) return { start: true };
+    for (const due of this.dueMembers(room)) {
+      if (this.decidedByHost(room, due)) continue;
+      const electors = this.electorate(room, due);
+      const votes = room.absentVotes?.[`player-${due.slot}`] ?? [];
+      if (votes.length && electors.length && electors.every((m) => votes.includes(m.session))) return { due };
+    }
+    return null;
+  }
+  private settle(room: Room): string | null {
+    let message: string | null = null;
+    for (let guard = 0; guard < room.members.length + 1; guard++) {
+      const pending = this.pendingSettle(room);
+      if (!pending) break;
+      message = "start" in pending ? this.startIfAllReady(room) : this.replaceAbsent(room, pending.due);
+    }
+    return message;
+  }
   /** Between rounds: starts the next round once every seat counts as ready. */
   private startIfAllReady(room: Room): string | null {
     if (room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
@@ -714,12 +738,21 @@ export class OnlineService {
    */
   tick(): number | null {
     const rooms = Object.values(this.data.rooms);
-    if (this.nextTick() === null && !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? ""))) return null;
+    if (
+      this.nextTick() === null &&
+      !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? "") || this.pendingSettle(r))
+    )
+      return null;
     withDeckRandom(randomUnit, () => {
       const next = clone(this.data);
       this.prune(next);
       let changed = Object.keys(next.rooms).length !== Object.keys(this.data.rooms).length;
       for (const room of Object.values(next.rooms)) {
+        if (this.settle(room)) {
+          room.revision++;
+          room.updated = this.now();
+          changed = true;
+        }
         // 1.6.0: time is up -> announce it once (the host or the table decides).
         const dueKey = this.dueKey(room);
         if (dueKey !== (room.absentDueKey ?? "")) {
@@ -1047,6 +1080,7 @@ export class OnlineService {
           member.left = true;
           member.leftAt = this.now();
           leaving = true;
+          this.settle(r);
           delete session.roomId;
           message = r.allowReplacement
             ? "Vous avez quitté la partie. Votre siège peut être repris par un spectateur."
@@ -1302,6 +1336,8 @@ export class OnlineService {
           default:
             fail("Action inconnue.");
         }
+        if (updated === state && type === "discard")
+          fail(engine.ruleRefusal(state!, String(action.cardId)) ?? "Défausse refusée par les règles du jeu.", 422);
         if (updated === state && type !== "report")
           fail(
             "Action refusée par les règles du jeu. Vérifiez l’ouverture, la carte CHOP et la sélection.",

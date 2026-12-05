@@ -74,3 +74,8 @@ export function viergeThreshold(config: GameConfig): number {
 export function initialSuite(config: GameConfig): number {
   return config.suiteOuverture ?? INITIAL_THRESHOLDS[config.playerCount];
 }
+
+/** Review 1.6.0: the reasons shown when the new rules refuse something (spec §1). */
+export const RAMI_DIRECT_REFUSAL =
+  "Rami direct : l’ouverture doit sortir ce tour. Posez toutes vos cartes ou touchez « ↩️ Reprendre ».";
+export const DERNIERE_CARTE_REASON = "Dernière carte : pas de CHOP, piochez.";

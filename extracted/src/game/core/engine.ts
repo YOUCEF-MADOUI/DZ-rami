@@ -1,4 +1,4 @@
-import { enforceMode, initialSuite, viergeThreshold } from './variants';
+import { enforceMode, initialSuite, viergeThreshold, RAMI_DIRECT_REFUSAL } from './variants';
 import { normalizeVariantConfig, isTeamMode, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
@@ -384,6 +384,11 @@ export function ramiDirectBlocks(state: GameState, cardId: string): boolean {
   return validateTurnEnd(state, player, discardCard).isOpening;
 }
 
+/** Review 1.6.0: why the engine would refuse this discard (null: not a new-rule refusal). */
+export function ruleRefusal(state: GameState, cardId: string): string | null {
+  return ramiDirectBlocks(state, cardId) ? RAMI_DIRECT_REFUSAL : null;
+}
+
 export function canChop(state: GameState): boolean {
   if (
     state.phase !== 'playing' ||
@@ -620,12 +625,16 @@ function confirmOpeningImpl(state: GameState): GameState {
   if(!turn.temporaryCombinations.length)return state;
   const validation = validateOpening(state, player.id, turn.temporaryCombinations);
   if (!validation.valid || player.hand.length < 1) return state;
+  // 1.6.0 rami direct: the opening must go out this turn (only the discard left).
+  if (state.config.ramiDirect && player.hand.length > 1) return state;
+  // 1.6.0: a SUITE that starts at 0 stays 0 for the whole round.
+  const movesSuite = !requirements.waived && initialSuite(state.config) !== 0;
   return { ...state,
     players: state.players.map(p => p.id === player.id ? { ...p, status: 'opened', openingValue: validation.vierge,
       openingTotal: validation.total, openingSuiteThreshold: requirements.total, openingThreshold: validation.requiredThreshold } : p),
     tableCombinations: [...state.tableCombinations, ...turn.temporaryCombinations],
-    turnState: { ...turn, temporaryCombinations: [] }, suite: requirements.waived?state.suite:validation.total + 1,
-    lastOpeningTotal: requirements.waived?state.lastOpeningTotal:validation.total,
+    turnState: { ...turn, temporaryCombinations: [] }, suite: movesSuite?validation.total + 1:state.suite,
+    lastOpeningTotal: movesSuite?validation.total:state.lastOpeningTotal,
     suiteLocked: true, cycleCount: 0, lastOpeningPlayerIndex: requirements.waived?state.lastOpeningPlayerIndex:state.currentPlayerIndex };
 }
 
@@ -1190,6 +1199,16 @@ function reportFaultImpl(
       state,
       valid: false,
       message: `Vous avez déjà signalé ce tour de ${accused.name}.`,
+    };
+  }
+  // Review 1.6.0: a fault already confirmed on that turn is never counted twice,
+  // whoever reports it again (in play or after the rami).
+  if (state.reports.some(report => report.confirmed && report.accusedId === accusedId &&
+      report.snapshotId === snapshot.id && report.faultType === type)) {
+    return {
+      state,
+      valid: false,
+      message: `Cette faute de ${accused.name} a déjà été sanctionnée.`,
     };
   }
 

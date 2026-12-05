@@ -62,4 +62,13 @@ describe("next round when everybody is ready (1.6.0)", () => {
     expect(() => cmd(tokens[0], { command: "action", action: { type: "nextRound" } })).toThrow();
     expect(roomOf(svc).state!.phase).toBe("round_end");
   });
+
+  it("the last player not ready leaves: the round starts (review 1.6.0)", () => {
+    const { svc, cmd, tokens, endRound } = table(3);
+    endRound();
+    cmd(tokens[0], { command: "readyNext" });
+    cmd(tokens[1], { command: "readyNext" });
+    cmd(tokens[2], { command: "leave" });
+    expect(roomOf(svc).state!.phase).toBe("playing");
+  });
 });

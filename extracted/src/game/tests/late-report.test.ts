@@ -48,4 +48,15 @@ describe('late reports (1.6.0)', () => {
     expect(result.state.players.find(p => p.id === b.id)!.score).toBeGreaterThanOrEqual(200);
     expect(startNewRound(result.state).phase).toBe('game_end');
   });
+
+  it('the same fault is counted once, whoever reports it (review 1.6.0)', () => {
+    const base = afterRami({ playerCount: 3 });
+    const [a, b, c] = base.players;
+    const first = reportFault(base, a.id, b.id, 'playable_discard');
+    expect(first.valid).toBe(true);
+    const second = reportFault(first.state, c.id, b.id, 'playable_discard');
+    expect(second.valid).toBe(false);
+    expect(second.state.players.find(p => p.id === b.id)!.score).toBe(first.state.players.find(p => p.id === b.id)!.score);
+    expect(second.state.faults).toHaveLength(1);
+  });
 });
