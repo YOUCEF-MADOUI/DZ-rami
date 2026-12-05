@@ -146,7 +146,7 @@ function App() {
         names.push(aiNames[i - 1]);
       }
       setPlayerNames(names);
-      setConfig({ ...rules, playerCount: teams ? 4 : playerCount });
+      setConfig({ ...rules, playerCount: teams ? 4 : playerCount, lenientOpening: false });
       setGameKey(k => k + 1);
       setScreen('game');
     });
@@ -158,7 +158,8 @@ function App() {
       setResumeSession(null);setSolo(false);setTeamMode(false);
       getGameTally().add(startCounts('local',rules));
       setPlayerNames(names);
-      setConfig({ ...rules, playerCount });
+      // 1.7.0: same-device multiplayer accepts an insufficient opening (the others report it).
+      setConfig({ ...rules, playerCount, lenientOpening: true });
       setGameKey(k => k + 1);
       setScreen('game');
     });

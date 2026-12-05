@@ -167,6 +167,8 @@ function configFrom(value: unknown): GameConfig {
   )
     fail("Mode inconnu : choisissez Rami classique ou 2 contre 2.");
   out.variant = input.variant === "teams" ? "teams" : "classic";
+  // 1.7.0: online, an insufficient opening is accepted and must be reported.
+  out.lenientOpening = true;
   // 1.6.0: mode label, settable thresholds (absent = by player count), new rules.
   if (input.mode !== undefined && !isGameMode(input.mode))
     fail("Mode de jeu inconnu : rami blanc, rami serré ou rami serré CHOP obligatoire.");

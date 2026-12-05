@@ -198,6 +198,8 @@ export interface TurnState {
   recoveredJokers: string[];   // IDs of jokers recovered this turn
   reusedJokers: string[];      // IDs of jokers reused this turn
   temporaryCombinations: Combination[]; // Combinations being built during first pose
+  /** 1.7.0: the draft was published this turn before the discard (to play on the table). */
+  openedThisTurn?: boolean;
 }
 
 export type TurnActionType = 
@@ -236,6 +238,8 @@ export interface CompletedTurnActionSnapshot {
   readonly openingValue?: number;
   readonly openingThreshold?: number;
   readonly openingHadNaturalTierce: boolean;
+  /** 1.7.0: the player opened during this very turn (opening faults are reported on that turn only). */
+  readonly openedThisTurn?: boolean;
   readonly invalidCombinationIds: readonly string[];
   readonly unrecoveredCarreResponsibleIds: readonly string[];
 }
@@ -323,6 +327,8 @@ export interface GameConfig {
   suiteOuverture?: number;
   /** 1.6.0: VIERGE (natural points of an opening); absent = by player count. */
   viergeOuverture?: number;
+  /** 1.7.0 multiplayer: an insufficient opening is accepted; the others must report it as a fault. */
+  lenientOpening?: boolean;
   /** 1.6.0: an opening must go out in the same turn. */
   ramiDirect?: boolean;
   /** 1.6.0: a player holding one card cannot take the previous player's discard. */

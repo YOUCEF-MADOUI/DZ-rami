@@ -140,7 +140,7 @@ check('The valid status mentions the VIERGE, not the SUITE',
 const status78Suite100 = openingStatusText({ opened: false, naturalScore: 78, total: 105, vierge: 71, suite: 100, hasCombos: true });
 check('78 naturals with SUITE 100 are not refused either', !/il manque/.test(status78Suite100), status78Suite100);
 const status70 = openingStatusText({ opened: false, naturalScore: 70, total: 90, vierge: 71, suite: 82, hasCombos: true });
-check('70 naturals are not announced as a valid opening', !/validez l’ouverture/.test(status70), status70);
+check('70 naturals are not announced as a valid opening', !/défaussez pour ouvrir/.test(status70), status70);
 check('The shortfall sentence ("il manque …") is gone', !/il manque/.test(status70) && !/Naturel/.test(status70), status70);
 
 // ── 2b. Grid areas for every table size ───────────────────────────────────
@@ -267,11 +267,10 @@ fixture = { ...fixture, players: fixture.players.map((p,i) => ({...p,isAI:false,
 };
 for (const run of naturalRuns) fixture = engine.placeCombination(fixture,run.map(c => c.id),'tierce');
 await act(async () => root.render(React.createElement(GameScreen,{initialState:fixture,config:cfg,playerNames:fixture.players.map(p=>p.name),onBack:()=>{}})));
-await click(findByText('button','Valider l’ouverture'),'confirm opening');
-check('Opening button commits without ending local turn', !findByText('button','Valider l’ouverture') && !!findByText('button','Défausser'));
+check('1.7.0: no « Valider l’ouverture » button any more', !findByText('button','Valider l’ouverture') && !!findByText('button','Défausser'));
 await click(document.querySelector('[data-ci] [aria-label="A spades"]'),'select ace');
 await click(document.querySelector('[data-combo-id="ui-target"]'),'extend opponent run');
-check('Opponent combination extends immediately after opening',document.querySelectorAll('[data-combo-id="ui-target"] .card').length === 4);
+check('Playing on an opponent combination opens with the draft first',document.querySelectorAll('[data-combo-id="ui-target"] .card').length === 4);
 await click(findByText('button','Rentrer le carré dans la base'),'return carré');
 check('Returned carré disappears from table', !document.querySelector('[data-combo-id="ui-base"]'));
 // The four cards must be visible in the discard area immediately (same render).
@@ -344,8 +343,7 @@ for (const total of [104,112]) {
   let hudState = {...fixture,tableCombinations:[],turnState:{...fixture.turnState!,temporaryCombinations:[]},
     players:fixture.players.map((p,i)=>i === 0 ? {...p,status:'not_opened' as const,hand:[...runs.flat(),makeCard('2','spades','hud-spare')]} : p)} as typeof fixture;
   for (const run of runs) hudState = engine.placeCombination(hudState,run.map(c=>c.id),'tierce');
-  await mountScenario(`hud-${total}`,hudState);
-  await click(findByText('button','Valider l’ouverture'),'validate HUD opening');
+  await mountScenario(`hud-${total}`,engine.confirmOpening(hudState));
   const text = document.body.textContent?.replace(/\s+/g,' ') ?? '';
   check(`SUITE after opening ${total}: SUITE ${total+1}`,text.includes(`SUITE ${total+1}`));
 }
@@ -390,7 +388,7 @@ check('Natural four eights enable reserve action',!!findByText('button','Rentrer
 const shortTotal=openingStatusText({opened:false,naturalScore:80,total:80,vierge:71,suite:82,hasCombos:true});
 check('No shortfall sentence is shown when the opening is not reached yet',shortTotal==='',shortTotal);
 const validOpening=openingStatusText({opened:false,naturalScore:80,total:80,vierge:71,suite:71,hasCombos:true});
-check('A reached opening is announced positively',/validez l’ouverture/.test(validOpening)&&!/il manque/.test(validOpening),validOpening);
+check('A reached opening is announced positively',/défaussez pour ouvrir/.test(validOpening)&&!/il manque/.test(validOpening),validOpening);
 
 
 // Presentation sorting must never mutate engine state or Joker metadata.

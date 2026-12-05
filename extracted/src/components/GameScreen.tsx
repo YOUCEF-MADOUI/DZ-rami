@@ -145,7 +145,7 @@ export function openingStatusText(input: OpeningStatusInput): string {
     return `Points naturels nécessaires : VIERGE ${input.vierge}`;
   }
   if (input.naturalScore >= input.vierge && input.total >= input.suite) {
-    return `Naturel ${input.naturalScore} ≥ VIERGE ${input.vierge} : validez l’ouverture puis défaussez`;
+    return `Naturel ${input.naturalScore} ≥ VIERGE ${input.vierge} : défaussez pour ouvrir`;
   }
   // Not enough points yet: no negative sentence, the counters speak for themselves.
   return '';
@@ -326,7 +326,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     if (human.hand.length <= 1 || !owner) return false;
     const ownProvisional = owner.id === human.id && human.status === 'not_opened';
     if (owner.status !== 'opened' && !ownProvisional) return false;
-    if (human.status === 'not_opened' && !ownProvisional) return false;
+    // 1.7.0: with a draft, playing on the table first opens with it (engine-checked).
+    const hasDraft = (gameState.turnState?.temporaryCombinations ?? []).some(c => c.ownerId === human.id);
+    if (human.status === 'not_opened' && !ownProvisional && !hasDraft) return false;
     return canAddToCombination(combo, card);
   }, [gameState, activeIndex]);
   const requestAddition=useCallback((cardId:string,comboId:string)=>{
@@ -447,7 +449,8 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     chopMustOpen: myPlayTurn && chopMustOpen,
     chopCardPending: myPlayTurn && !!gameState.turnState?.mandatoryChopCardId && !hasPlayedMandatoryChopCard(gameState),
     chopObligatoire: isMyTurn && phase === 'must_draw' && !!config.chopObligatoire && !!availableActions?.canChop,
-    openingStatus: myPlayTurn && hp.status !== 'opened' && humanCombos.length > 0
+    // 1.7.0 multiplayer: never tell whether an opening is sufficient (the others report it).
+    openingStatus: myPlayTurn && hp.status !== 'opened' && humanCombos.length > 0 && !config.lenientOpening
       ? (openingRequirements(gameState, hp.id).waived
           ? 'Équipier ouvert : ouverture sans seuil.'
           : openingStatusText({ opened: false, naturalScore, vierge: viergeThreshold, suite: gameState.suite, total: liveTotal, hasCombos: true }) || null)
@@ -743,7 +746,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
                 🃏 Poser les combinaisons ({multiPlacements.length})
               </button>}
               {detectedType && !multiPlacements && <button onClick={handleAutoPlace} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">🃏 Poser {getCombinationClassLabel({ id: 'preview', type: detectedType, cards: selCards, ownerId: hp.id })}{pendingJokerPlacement ? ` (Joker→${jokerPlacementLabel(pendingJokerPlacement)})` : ''}</button>}
-              {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.confirmOpening} className="btn-primary px-3 py-1.5">Valider l’ouverture</button>}
               {[...gameState.tableCombinations,...draftHumanCombos].filter(combo => selCards.length > 0 && canPlayerRecoverJoker(gameState,hp.id,combo) && canRecoverJoker(combo, selCards)).map(combo => <button key={`recover-${combo.id}`} onClick={() => actions.recoverJokerAction(combo.id, selectedCards)} className="btn-primary px-3 py-1.5">Récupérer le Joker</button>)}
               {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.takeBack} className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Reprendre</button>}
               {returnableCarreIds.length > 0 && <button onClick={() => actions.returnCarre(returnableCarreIds[0])} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">📦 Rentrer le carré dans la base</button>}

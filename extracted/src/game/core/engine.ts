@@ -314,6 +314,17 @@ export function validateOpening(
   );
 }
 
+/**
+ * 1.7.0: in multiplayer (lenientOpening) a draft of valid combinations opens even
+ * below the SUITE, the VIERGE or without a natural tierce; the other players must
+ * report the fault. Solo keeps the refusal.
+ */
+function acceptsOpening(state: GameState, combinations: Combination[], validation: ReturnType<typeof validateFirstPose>): boolean {
+  if (validation.valid) return true;
+  return Boolean(state.config.lenientOpening) && combinations.length > 0 &&
+    combinations.every(combo => validateCombination(combo).valid);
+}
+
 // ---- DRAW ----
 
 function drawCardImpl(state: GameState): GameState {
@@ -624,7 +635,7 @@ function confirmOpeningImpl(state: GameState): GameState {
   const requirements=openingRequirements(state,player.id);
   if(!turn.temporaryCombinations.length)return state;
   const validation = validateOpening(state, player.id, turn.temporaryCombinations);
-  if (!validation.valid || player.hand.length < 1) return state;
+  if (!acceptsOpening(state, turn.temporaryCombinations, validation) || player.hand.length < 1) return state;
   // 1.6.0 rami direct: the opening must go out this turn (only the discard left).
   if (state.config.ramiDirect && player.hand.length > 1) return state;
   // 1.6.0: a SUITE that starts at 0 stays 0 for the whole round.
@@ -633,9 +644,24 @@ function confirmOpeningImpl(state: GameState): GameState {
     players: state.players.map(p => p.id === player.id ? { ...p, status: 'opened', openingValue: validation.vierge,
       openingTotal: validation.total, openingSuiteThreshold: requirements.total, openingThreshold: validation.requiredThreshold } : p),
     tableCombinations: [...state.tableCombinations, ...turn.temporaryCombinations],
-    turnState: { ...turn, temporaryCombinations: [] }, suite: movesSuite?validation.total + 1:state.suite,
+    turnState: { ...turn, temporaryCombinations: [], openedThisTurn: true }, suite: movesSuite?Math.max(state.suite, validation.total + 1):state.suite,
     lastOpeningTotal: movesSuite?validation.total:state.lastOpeningTotal,
     suiteLocked: true, cycleCount: 0, lastOpeningPlayerIndex: requirements.waived?state.lastOpeningPlayerIndex:state.currentPlayerIndex };
+}
+
+/**
+ * 1.7.0: there is no « Valider l'ouverture » button any more. Playing on a
+ * combination already on the table first opens with the draft (refused in solo
+ * when the draft is insufficient). Returns null when the draft cannot open.
+ */
+function openDraftBeforeTablePlay(state: GameState, combinationId: string): GameState | null {
+  const turn = state.turnState;
+  const player = state.players[state.currentPlayerIndex];
+  if (!turn || !player || player.status !== 'not_opened') return state;
+  const own = turn.temporaryCombinations.filter(combo => combo.ownerId === player.id);
+  if (own.length === 0 || own.some(combo => combo.id === combinationId)) return state;
+  const opened = confirmOpeningImpl(state);
+  return opened === state ? null : opened;
 }
 
 /** Historical evidence only. Physical reserve and current discard stay separate. */
@@ -683,6 +709,18 @@ function takeBackCombinationsImpl(state: GameState): GameState {
 // ---- ADD TO COMBINATION ----
 
 function addToCombinationImpl(
+  input: GameState,
+  cardId: string,
+  combinationId: string,
+  jokerExtension?: JokerExtensionSide
+): GameState {
+  const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
+  if (!state) return input;
+  const result = addToCombinationStep(state, cardId, combinationId, jokerExtension);
+  return result === state ? input : result;
+}
+
+function addToCombinationStep(
   state: GameState,
   cardId: string,
   combinationId: string,
@@ -772,6 +810,17 @@ export function canPlayerRecoverJoker(state: GameState, playerId: string, combo:
 }
 
 function recoverJokerImpl(
+  input: GameState,
+  combinationId: string,
+  replacementCardId: string | string[]
+): GameState {
+  const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
+  if (!state) return input;
+  const result = recoverJokerStep(state, combinationId, replacementCardId);
+  return result === state ? input : result;
+}
+
+function recoverJokerStep(
   state: GameState,
   combinationId: string,
   replacementCardId: string | string[]
@@ -903,15 +952,15 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
       openingValidation = validateOpening(state, currentPlayer.id, ownPlaced, handAfterDiscard);
       // Refusal leaves the entire draft and state unchanged: no published
       // combination, lost card, penalty, threshold change or turn-end action.
-      if (!openingValidation.valid) return state;
+      if (!acceptsOpening(state, ownPlaced, openingValidation)) return state;
     }
-    if (mustOpenAfterChop && !openingValidation?.valid) return state;
+    if (mustOpenAfterChop && !(openingValidation && acceptsOpening(state, ownPlaced, openingValidation))) return state;
   }
 
   // CHOP obligatoire is an opening prerequisite, not a forced-draw rule. If
   // the player chose PIOCHER while a CHOP was available, discard any staged
   // first-pose draft and process this as a normal non-opening discard.
-  if (mustChopToOpen && ownPlaced.length > 0 && openingValidation?.valid) {
+  if (mustChopToOpen && ownPlaced.length > 0 && openingValidation && acceptsOpening(state, ownPlaced, openingValidation)) {
     const rolledBack = rollbackOpeningDraft(state, currentPlayer.id);
     if (rolledBack !== state) return discard(rolledBack, cardId, faceDown);
     return state;
@@ -945,7 +994,8 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
   // Before the first opening it simply equals the initial threshold.
   // 1.6.0: a SUITE that starts at 0 stays 0 for the whole round.
   const changesSuite=isOpening&&!openingRequirements(state,currentPlayer.id).waived&&initialSuite(state.config)!==0;
-  const updatedSuite = changesSuite ? openingTotal + 1 : state.suite;
+  // 1.7.0: a lenient (insufficient) opening never lowers the SUITE.
+  const updatedSuite = changesSuite ? Math.max(state.suite, openingTotal + 1) : state.suite;
 
   const updatedPlayers = state.players.map(player =>
     player.id === currentPlayer.id
@@ -1000,6 +1050,7 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
     openingSuiteThreshold: isOpening ? openingRequirements(state,currentPlayer.id).total : currentPlayer.openingSuiteThreshold,
     openingThreshold: isOpening ? validationResult.requiredThreshold : currentPlayer.openingThreshold,
     openingHadNaturalTierce: naturalTierceInOpening,
+    openedThisTurn: isOpening || Boolean(turn.openedThisTurn),
     invalidCombinationIds: Object.freeze(
       ownPlaced.filter(combo => !validateCombination(combo).valid).map(combo => combo.id)
     ),
@@ -1074,7 +1125,7 @@ function validateTurnEnd(
 
   const handAfterDiscard = player.hand.filter(handCard => handCard.id !== discardCard.id);
   const validation = validateOpening(state, player.id, playerCombinations, handAfterDiscard);
-  return validation.valid
+  return acceptsOpening(state, playerCombinations, validation)
     ? { isOpening: true, vierge: validation.vierge, total: validation.total, requiredThreshold: validation.requiredThreshold }
     : { isOpening: false, vierge: 0, total: 0, requiredThreshold: validation.requiredThreshold };
 }
@@ -1115,16 +1166,16 @@ function isFaultTrue(
       return Boolean(
         state.config.tierceObligatoire && snapshotIsForAccused &&
         !(isTeamMode(state.config) && snapshot!.openingThreshold === 0) &&
-        !snapshot!.wasOpenedBeforeDiscard && snapshot!.openingValue != null &&
+        snapshot!.openedThisTurn === true && snapshot!.openingValue != null &&
         !snapshot!.openingHadNaturalTierce
       );
     }
     case 'below_suite': {
-      return Boolean(snapshotIsForAccused && snapshot!.openingTotal != null && snapshot!.openingSuiteThreshold != null && snapshot!.openingTotal < snapshot!.openingSuiteThreshold);
+      return Boolean(snapshotIsForAccused && snapshot!.openedThisTurn === true && snapshot!.openingTotal != null && snapshot!.openingSuiteThreshold != null && snapshot!.openingTotal < snapshot!.openingSuiteThreshold);
     }
     case 'insufficient_vierge': {
       return Boolean(
-        snapshotIsForAccused && snapshot!.openingValue != null &&
+        snapshotIsForAccused && snapshot!.openedThisTurn === true && snapshot!.openingValue != null &&
         snapshot!.openingThreshold != null &&
         snapshot!.openingValue < snapshot!.openingThreshold
       );
@@ -1467,8 +1518,9 @@ export function canReturnCarreToBase(state: GameState, combinationId: string): b
 }
 
 /** Remove the carré from the table and place its four cards into the base. */
-function returnCarreToBaseImpl(state: GameState, combinationId: string): GameState {
-  if (!canReturnCarreToBase(state, combinationId)) return state;
+function returnCarreToBaseImpl(input: GameState, combinationId: string): GameState {
+  const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
+  if (!state || !canReturnCarreToBase(state, combinationId)) return input;
 
   const combo = state.tableCombinations.find(item => item.id === combinationId)!;
   const action: TurnAction = {

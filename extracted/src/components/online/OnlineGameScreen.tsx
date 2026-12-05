@@ -743,14 +743,6 @@ export default function OnlineGameScreen({
                       : ""}
                   </button>
                 )}
-                {game.myDraft.length > 0 && (
-                  <button
-                    onClick={() => void act({ type: "confirmOpening" })}
-                    className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0"
-                  >
-                    Valider l’ouverture
-                  </button>
-                )}
                 {longestRecovery && (
                   <button
                     onClick={() =>
