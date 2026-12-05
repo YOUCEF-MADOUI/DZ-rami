@@ -13,7 +13,7 @@ import {
   detectCombinationType, canAddToCombination, calculateVierge, calculateTotal,
   getOpeningHudValues, getJokerRepresentation, canRecoverJoker, resolveJokerPlacement, getCombinationClassLabel, getStableJokerPlacement,
 } from '@/game/core/validation';
-import { detectHandGroups, moveBlock, MIN_LOCK_SIZE } from '@/game/core/hand-groups';
+import { detectHandGroupsWithJokers, moveBlock, MIN_LOCK_SIZE } from '@/game/core/hand-groups';
 import { planSelectionPlacement } from '@/game/core/selection-groups';
 import { hasPlayedMandatoryChopCard, REPORTABLE_FAULTS, getJokerAdditionChoices, canPlayerRecoverJoker, ruleRefusal } from '@/game/core/engine';
 import { DERNIERE_CARTE_REASON } from '@/game/core/variants';
@@ -220,7 +220,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     [humanCards, sortMode, manualOrder]
   );
   // ── AUTO-DETECT GROUPS among adjacent cards ──
-  const handGroups = useMemo(() => detectHandGroups(orderedHand), [orderedHand]);
+  const handGroups = useMemo(() => detectHandGroupsWithJokers(orderedHand), [orderedHand]);
   // Selected cards follow the visual hand order: the Joker's slot in the meld
   // is the slot it occupies in the hand, and it is never re-sorted afterwards.
   const selCards = useMemo(

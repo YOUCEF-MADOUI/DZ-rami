@@ -27,7 +27,7 @@ import {
   type JokerPlacement,
   SUIT_SYMBOLS,
 } from "@/game/core/types";
-import { detectHandGroups, moveBlock, MIN_LOCK_SIZE } from "@/game/core/hand-groups";
+import { detectHandGroupsWithJokers, moveBlock, MIN_LOCK_SIZE } from "@/game/core/hand-groups";
 import {
   detectCombinationType,
   resolveJokerPlacement,
@@ -825,7 +825,7 @@ export default function OnlineGameScreen({
           <PlayerHand
             cards={cards}
             selectedCards={selectedIds}
-            groups={detectHandGroups(cards)}
+            groups={detectHandGroupsWithJokers(cards)}
             sortMode={view.mode}
             onSortChange={(mode) => setView((v) => ({ ...v, mode }))}
             onSelectCard={(id) =>

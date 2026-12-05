@@ -3,7 +3,7 @@
 // among ADJACENT cards in the player's visual hand order
 // =====================================================
 import { GameCard } from './types';
-import { detectCombinationType } from './validation';
+import { detectCombinationType, resolveJokerPlacement, validateCombination } from './validation';
 export interface DetectedGroup {
   startIndex: number;      // index in the ordered hand
   endIndex: number;        // inclusive
@@ -59,6 +59,46 @@ export function detectHandGroups(orderedHand: GameCard[]): DetectedGroup[] {
   }
   return groups;
 }
+/**
+ * 1.7.0: adjacent cards holding exactly ONE Joker that form a valid combination
+ * with the Joker in the slot it occupies (K♦ Joker J♦, K♥ Q♥ Joker, 7♠ 7♥ 7♦ Joker).
+ * Cards already in a natural group are left out: natural groups keep priority.
+ * Greedy left to right, 4 cards before 3.
+ */
+export function detectJokerGroups(orderedHand: GameCard[], taken: Set<string> = new Set()): DetectedGroup[] {
+  const groups: DetectedGroup[] = [];
+  let i = 0;
+  while (i < orderedHand.length) {
+    let found = false;
+    for (let len = Math.min(4, orderedHand.length - i); len >= MIN_GROUP_SIZE; len--) {
+      const slice = orderedHand.slice(i, i + len);
+      if (slice.some(card => taken.has(card.id))) continue;
+      if (slice.filter(card => card.isJoker).length !== 1) continue;
+      const type = (['tierce', 'carre'] as const).find(kind => {
+        const placement = resolveJokerPlacement(slice, kind);
+        return placement !== null &&
+          validateCombination({ id: 'hint', type: kind, cards: slice, ownerId: '', jokerPlacement: placement }).valid;
+      });
+      if (!type) continue;
+      groups.push({ startIndex: i, endIndex: i + len - 1, cardIds: slice.map(card => card.id), type, colorIndex: 0 });
+      i += len;
+      found = true;
+      break;
+    }
+    if (!found) i++;
+  }
+  return groups;
+}
+
+/** Natural groups plus Joker groups, in hand order, colours cycled again. */
+export function detectHandGroupsWithJokers(orderedHand: GameCard[]): DetectedGroup[] {
+  const natural = detectHandGroups(orderedHand);
+  const taken = new Set(natural.flatMap(group => group.cardIds));
+  return [...natural, ...detectJokerGroups(orderedHand, taken)]
+    .sort((a, b) => a.startIndex - b.startIndex)
+    .map((group, index) => ({ ...group, colorIndex: index % GROUP_COLORS.length }));
+}
+
 /** Find the group that contains a given card id (or null) */
 export function findGroupForCard(groups: DetectedGroup[], cardId: string): DetectedGroup | null {
   return groups.find(g => g.cardIds.includes(cardId)) ?? null;
