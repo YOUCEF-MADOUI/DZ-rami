@@ -5,7 +5,7 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: 4c46def, 1.7.0, last rule change: opening validated at the discard
+ * Base: f14328f, 1.7.0, last rule change: opening validated at the discard
  * (no button), insufficient opening accepted in multiplayer and reportable on
  * the opening turn only, playing on the table (add, recover a Joker) opens with
  * the draft, Joker groups
@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "4c46def";
+const base = process.argv[2] || "f14328f";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
