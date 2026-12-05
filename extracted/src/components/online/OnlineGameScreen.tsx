@@ -372,7 +372,7 @@ export default function OnlineGameScreen({
               className="public-meld-table border border-dashed border-amber-400"
               aria-label="Votre brouillon privé"
             >
-              <span>Brouillon — à valider</span>
+              <span>Brouillon — ouverture à la défausse</span>
               {tableCombinations(game.myDraft).map((c) => comboView(c))}
             </section>
           )}

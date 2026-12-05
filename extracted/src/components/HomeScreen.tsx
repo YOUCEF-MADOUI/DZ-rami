@@ -24,10 +24,12 @@ interface Props {
   onShare?: () => void;
   /** 1.7.0: friends, players online, invitations. */
   onPlayers?: () => void;
+  /** 1.7.0: playable tutorials. */
+  onTutorial?: () => void;
   config: GameConfig;
 }
 
-export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onShare, onPlayers, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
+export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onShare, onPlayers, onTutorial, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
   const [mode, setMode] = useState<'menu' | 'solo' | 'multi'>(initialMode);
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4 | 5>(draft?.playerCount ?? config.playerCount);
   const [teams, setTeams] = useState(Boolean(draft?.teams));
@@ -208,6 +210,17 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onSh
           >
             <span className="text-2xl">🤝</span>
             Amis et joueurs en ligne
+          </button>
+        )}
+
+        {onTutorial && (
+          <button
+            data-open-tutorial
+            onClick={onTutorial}
+            className="btn-secondary w-full text-lg py-4 flex items-center justify-center gap-3"
+          >
+            <span className="text-2xl">📘</span>
+            Tutoriel
           </button>
         )}
 

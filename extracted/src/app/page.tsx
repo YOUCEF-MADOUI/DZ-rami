@@ -23,12 +23,13 @@ import { installSoundUnlock } from '@/game/audio/sounds';
 import { SocialProvider, useSocial } from '@/game/social/SocialProvider';
 import { setAppActivity } from '@/game/online/app-channel';
 import PseudoGate from '@/components/social/PseudoGate';
+import TutorialScreen from '@/components/tutorial/TutorialScreen';
 import PlayersScreen from '@/components/social/PlayersScreen';
 import SocialOverlay from '@/components/social/SocialOverlay';
 import ProfileSettings from '@/components/social/ProfileSettings';
 import NotificationToggle from '@/components/social/NotificationToggle';
 
-type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local' | 'players';
+type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local' | 'players' | 'tutorial';
 type MenuMode = 'menu' | 'solo' | 'multi';
 /**
  * A game that has been configured on its way to the table: "Commencer" opens the
@@ -218,9 +219,11 @@ function App() {
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}
           onShare={() => setShowShare(true)}
           onPlayers={() => whenOnline(() => setScreen('players'))}
+          onTutorial={() => setScreen('tutorial')}
           config={config}
         />
       )}
+      {screen === 'tutorial' && <TutorialScreen onBack={() => { setMenuMode('menu'); setScreen('home'); }} />}
       {screen === 'players' && (
         <PlayersScreen
           onBack={() => { setMenuMode('menu'); setScreen('home'); }}

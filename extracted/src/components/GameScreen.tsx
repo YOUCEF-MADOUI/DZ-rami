@@ -39,7 +39,7 @@ import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 import { discardButtonLabel, showRjButton } from '@/game/ui/discard-buttons';
 
-interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; }
+interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; /** 1.7.0 tutorials: robots never play. */ paused?: boolean; }
 
 const EMPTY_HAND: GameCard[] = [];
 const SUIT_ORDER: Record<string, number> = { spades: 0, hearts: 1, diamonds: 2, clubs: 3 };
@@ -152,10 +152,10 @@ export function openingStatusText(input: OpeningStatusInput): string {
   return '';
 }
 
-export default function GameScreen({ config, playerNames, onBack, initialState, initialView, onPersist, hotseat = false }: Props) {
+export default function GameScreen({ config, playerNames, onBack, initialState, initialView, onPersist, hotseat = false, paused = false }: Props) {
   const [dealing,setDealing]=useState(false);
   const [animatedDealRound,setAnimatedDealRound]=useState(initialState?.roundNumber??-1);
-  const { gameState, selectedCards, availableActions, actions } = useGame(initialState,initialView?.selectedCards,dealing,hotseat);
+  const { gameState, selectedCards, availableActions, actions } = useGame(initialState,initialView?.selectedCards,dealing,hotseat,paused);
   const { adBreak, adShowing } = useMonetization();
   useGameSounds(gameState ? frameFromGame(gameState) : null,
     id => !!gameState?.players.find(p => p.id === id && !p.isAI), adShowing);
@@ -562,7 +562,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           })}
         </section>
         {draftHumanCombos.length>0&&<section aria-label="Brouillon de votre ouverture" className="public-meld-table relative z-10 border border-dashed border-amber-400 p-2">
-          <span className="w-full text-xs text-amber-200">Brouillon — à valider</span>
+          <span className="w-full text-xs text-amber-200">Brouillon — ouverture à la défausse</span>
           {tableCombinations(draftHumanCombos).map(combo=>renderCombo(combo,canAct,false,false))}
         </section>}
   </>);

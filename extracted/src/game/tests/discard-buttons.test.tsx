@@ -13,8 +13,12 @@ describe('discard buttons (1.7.0)', () => {
     expect(showRjButton({ opened: false, hasDraft: false, handCount: 4, selectedIsJoker: true })).toBe(false);
     expect(showRjButton({ opened: true, hasDraft: false, handCount: 4, selectedIsJoker: true })).toBe(true);
     expect(showRjButton({ opened: true, hasDraft: false, handCount: 4, selectedIsJoker: false })).toBe(false);
-    // Opening this very turn and going out with the Joker: RJ is offered.
-    expect(showRjButton({ opened: false, hasDraft: true, handCount: 1, selectedIsJoker: true })).toBe(true);
     expect(showRjButton({ opened: false, hasDraft: true, handCount: 3, selectedIsJoker: true })).toBe(false);
+  });
+
+  it('a last Joker shows a single RJ: the main button, not a second one', () => {
+    expect(showRjButton({ opened: true, hasDraft: false, handCount: 1, selectedIsJoker: true })).toBe(false);
+    expect(showRjButton({ opened: false, hasDraft: true, handCount: 1, selectedIsJoker: true })).toBe(false);
+    expect(discardButtonLabel({ handCount: 1, selectedIsJoker: true })).toBe('🃏 RJ');
   });
 });

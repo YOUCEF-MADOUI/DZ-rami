@@ -56,6 +56,8 @@ export function useGame(
    * is the current player. In solo, the single human stays the first seat.
    */
   hotseat = false,
+  /** 1.7.0 tutorials: the robots do not play. */
+  paused = false,
 ) {
   const [gameState, setGameState] = useState<GameState | null>(initialState);
   const [selectedCards, setSelectedCards] = useState<string[]>(initialSelection);
@@ -86,7 +88,7 @@ export function useGame(
 
   // Handle AI turns
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'playing' || dealing || hotseat) return;
+    if (!gameState || gameState.phase !== 'playing' || dealing || hotseat || paused) return;
 
     const currentPlayer = gameState.players[gameState.currentPlayerIndex];
     if (
@@ -104,7 +106,7 @@ export function useGame(
         if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
       };
     }
-  }, [gameState,dealing,hotseat]);
+  }, [gameState,dealing,hotseat,paused]);
 
   const startGame = useCallback((config: GameConfig, playerNames: string[]) => {
     let state = createInitialGameState(
