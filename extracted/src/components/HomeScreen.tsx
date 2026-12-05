@@ -22,10 +22,12 @@ interface Props {
   onSettings: () => void;
   /** "Partager le jeu": opens the invitation screen (QR code, share sheet). */
   onShare?: () => void;
+  /** 1.7.0: friends, players online, invitations. */
+  onPlayers?: () => void;
   config: GameConfig;
 }
 
-export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onShare, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
+export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onShare, onPlayers, config, onResume, onOnline, initialMode='menu', draft, onDraftChange }: Props) {
   const [mode, setMode] = useState<'menu' | 'solo' | 'multi'>(initialMode);
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4 | 5>(draft?.playerCount ?? config.playerCount);
   const [teams, setTeams] = useState(Boolean(draft?.teams));
@@ -197,6 +199,17 @@ export default function HomeScreen({ onStartSolo, onStartMulti, onSettings, onSh
           <span className="text-2xl">👥</span>
           Multijoueur
         </button>
+
+        {onPlayers && (
+          <button
+            data-open-players
+            onClick={onPlayers}
+            className="btn-primary w-full text-lg py-4 flex items-center justify-center gap-3"
+          >
+            <span className="text-2xl">🤝</span>
+            Amis et joueurs en ligne
+          </button>
+        )}
 
         <button
           onClick={onSettings}

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
 import WifiNotice from "../WifiNotice";
 import SeatList from "./SeatList";
@@ -18,20 +18,25 @@ interface Props {
   config: GameConfig;
   onBack: () => void;
   onLocal: () => void;
+  /** 1.7.0: the player's pseudo, used as the name at every table. */
+  pseudo?: string;
+  /** 1.7.0: an accepted invitation: join this table as soon as connected. */
+  inviteRoom?: string;
+  onInviteHandled?: () => void;
 }
 type Tab = "list" | "create" | "join";
 const ONLINE_AI_LOCKED = {
   aiDifficulty:
     "Aucun robot dans une table en ligne : ce réglage ne s'applique pas.",
 } as const;
-export default function OnlineLobby({ config, onBack, onLocal }: Props) {
+export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoom, onInviteHandled }: Props) {
   const [snapshot, setSnapshot] = useState<OnlineSnapshot | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [canRetry, setCanRetry] = useState(false),
     [errorSerial, setErrorSerial] = useState(0);
-  const [name, setName] = useState(""),
+  const [nameInput, setName] = useState(""),
     [tableName, setTableName] = useState(""),
     [privateTable, setPrivate] = useState(false),
     [password, setPassword] = useState(""),
@@ -71,6 +76,8 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
     (savedName: string) => setName((current) => current || savedName),
     [],
   );
+  // 1.7.0: the pseudo is the name (it may change in Paramètres).
+  const name = pseudo || nameInput;
   const {
     connected,
     detail: connectionDetail,
@@ -173,6 +180,17 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
   };
   const room = snapshot?.room,
     disabled = busy || !connected;
+  // 1.7.0: accepted invitation — sit at that table once the lobby is connected.
+  const inviteHandled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inviteRoom || !connected || !snapshot || inviteHandled.current === inviteRoom) return;
+    inviteHandled.current = inviteRoom;
+    if (snapshot.room?.id === inviteRoom) {
+      onInviteHandled?.();
+      return;
+    }
+    void submit({ command: "join", tableId: inviteRoom, name: name.trim() || pseudo || "Joueur" }).finally(() => onInviteHandled?.());
+  });
   const send = (action: OnlineAction) =>
     action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext" ||
     action.type === "replaceAbsent" || action.type === "voteAbsent"
@@ -220,7 +238,11 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
         />
       </div>
     );
-  const playerNameField = (
+  const playerNameField = pseudo ? (
+    <p data-lobby-pseudo className="mb-3 text-sm text-slate-300">
+      Tu joues sous le pseudo <strong className="text-white">{pseudo}</strong> (modifiable dans Paramètres).
+    </p>
+  ) : (
     <label className="block mb-3">
       <span className="text-sm text-slate-300">Votre nom</span>
       <input

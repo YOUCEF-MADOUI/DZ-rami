@@ -5,6 +5,7 @@
  * dedupes it, so an action is never applied twice.
  */
 import type { OnlineSnapshot } from "./protocol";
+import type { SocialNotice } from "./social-types";
 import {
   CLOSE_REPLACED,
   CLOSE_SATURATED,
@@ -30,6 +31,8 @@ export class OnlineRequestError extends Error {
 export interface OnlineReply {
   snapshot: OnlineSnapshot;
   message?: string;
+  /** 1.7.0: social replies carry the player's social view. */
+  data?: unknown;
 }
 
 export type ChannelStatus =
@@ -50,6 +53,8 @@ export interface ChannelOptions {
   token?: () => string | undefined;
   saveToken?: (token: string | null) => void;
   identity?: () => string | undefined;
+  /** 1.7.0: what the app is doing, sent with each heartbeat (presence for friends). */
+  activity?: () => string | undefined;
 }
 
 interface Pending {
@@ -76,6 +81,7 @@ export class OnlineChannel {
   private pending = new Map<string, Pending>();
   private snapshotListeners = new Set<(s: OnlineSnapshot) => void>();
   private rtcListeners = new Set<(from: string, data: unknown) => void>();
+  private socialListeners = new Set<(notice: SocialNotice) => void>();
   private statusListeners = new Set<(s: ChannelStatus) => void>();
   private status: ChannelStatus = "connecting";
   private latest: OnlineSnapshot | null = null;
@@ -109,8 +115,13 @@ export class OnlineChannel {
   /** Back from background: prove the socket is alive (a timeout reconnects). */
   private onVisible = () => {
     if (document.visibilityState === "visible" && this.welcomed)
-      this.request({ command: "heartbeat" }).catch(() => {});
+      this.request(this.beat()).catch(() => {});
   };
+
+  private beat(): Record<string, unknown> {
+    const activity = this.opts.activity?.();
+    return activity ? { command: "heartbeat", activity } : { command: "heartbeat" };
+  }
 
   private removeListeners() {
     if (typeof window === "undefined") return;
@@ -146,6 +157,12 @@ export class OnlineChannel {
   }
 
   /** Voice signalling relayed by the server from a player of the same table. */
+  /** 1.7.0: friend requests, invitations… addressed to this player. */
+  onSocial(cb: (notice: SocialNotice) => void): () => void {
+    this.socialListeners.add(cb);
+    return () => this.socialListeners.delete(cb);
+  }
+
   onRtc(cb: (from: string, data: unknown) => void): () => void {
     this.rtcListeners.add(cb);
     return () => this.rtcListeners.delete(cb);
@@ -279,7 +296,7 @@ export class OnlineChannel {
       for (const p of this.pending.values()) this.sendReq(p.id, p.body);
       this.stopHeartbeat();
       this.heartbeat = setInterval(() => {
-        this.request({ command: "heartbeat" }).catch(() => {});
+        this.request(this.beat()).catch(() => {});
       }, this.opts.heartbeatMs ?? 5000);
     } else if (message.t === "res") {
       const p = this.pending.get(message.id);
@@ -288,10 +305,12 @@ export class OnlineChannel {
       clearTimeout(p.timer);
       if (message.ok) {
         this.emit(message.snapshot);
-        p.resolve({ snapshot: message.snapshot, message: message.message });
+        p.resolve({ snapshot: message.snapshot, message: message.message, ...(message.data !== undefined ? { data: message.data } : {}) });
       } else {
         p.reject(new OnlineRequestError(message.error, message.status, "WS", "/ws", message.code));
       }
+    } else if (message.t === "social") {
+      for (const cb of this.socialListeners) cb(message.notice);
     } else if (message.t === "rtc") {
       for (const cb of this.rtcListeners) cb(message.from, message.data);
     } else if (message.t === "snap") {

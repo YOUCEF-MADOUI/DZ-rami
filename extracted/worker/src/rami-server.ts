@@ -4,6 +4,8 @@ import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
 import { isDevice, playerStats, recordVisit } from "../../src/game/stats/visits";
+import { SocialService } from "../../src/game/online/social";
+import { randomHex } from "../../src/game/online/platform";
 import type { Env } from "./index";
 
 /** TURN credential requests per session per minute (one per connection attempt is plenty). */
@@ -26,15 +28,23 @@ interface Attachment {
  */
 export class RamiServer extends DurableObject<Env> {
   private service!: OnlineService;
+  /** 1.7.0: pseudo, friends, invitations (rows `profile:<id>` in the same storage). */
+  private social!: SocialService;
   private hub!: OnlineHub;
   private wrappers = new WeakMap<WebSocket, HubSocket>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
-      this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now());
+      this.social = new SocialService(ctx.storage.kv, () => Date.now(), () => randomHex(8));
+      this.social.prune();
+      this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now(), {
+        pseudoOf: (identity) => this.social.pseudoOf(identity),
+        invited: (identity, roomId) => this.social.invited(identity, roomId),
+      });
       this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {
         afterCommand: () => void this.scheduleBots().catch((error) => console.error("alarm scheduling failed", error)),
+        social: this.social,
       });
     });
   }

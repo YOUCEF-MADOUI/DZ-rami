@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   GameConfig,
   DEFAULT_CONFIG,
@@ -25,9 +25,11 @@ interface Props {
   };
   /** 1.5.0: « Revoir le tutoriel » — the tutorial preference is reset first. */
   onReplayTutorial?: () => void;
+  /** 1.7.0: « Profil » block (pseudo, invitations), outside the pre-game rules. */
+  profile?: ReactNode;
 }
 
-export default function SettingsScreen({ config, onSave, onBack, preGame, onReplayTutorial }: Props) {
+export default function SettingsScreen({ config, onSave, onBack, preGame, onReplayTutorial, profile }: Props) {
   const [localConfig, setLocalConfig] = useState<GameConfig>({ ...config });
   // Sound is a device preference, saved at once (not part of the game rules).
   const [sound, setSound] = useState(soundOn);
@@ -74,6 +76,7 @@ export default function SettingsScreen({ config, onSave, onBack, preGame, onRepl
             </p>
           </div>
         )}
+        {!preGame && profile}
         <button
           type="button"
           onClick={toggleSound}

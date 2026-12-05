@@ -19,8 +19,14 @@ import AdBanner from '@/components/ads/AdBanner';
 import UpdateGate from '@/components/UpdateGate';
 import ShareScreen from '@/components/ShareScreen';
 import { installSoundUnlock } from '@/game/audio/sounds';
+import { SocialProvider, useSocial } from '@/game/social/SocialProvider';
+import { setAppActivity } from '@/game/online/app-channel';
+import PseudoGate from '@/components/social/PseudoGate';
+import PlayersScreen from '@/components/social/PlayersScreen';
+import SocialOverlay from '@/components/social/SocialOverlay';
+import ProfileSettings from '@/components/social/ProfileSettings';
 
-type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local';
+type Screen = 'home' | 'settings' | 'game' | 'scores' | 'online' | 'local' | 'players';
 type MenuMode = 'menu' | 'solo' | 'multi';
 /**
  * A game that has been configured on its way to the table: "Commencer" opens the
@@ -35,7 +41,7 @@ export default function Page() {
   useAdTallyFlushing();
   useAppAdblockProbe();
   useEffect(() => installSoundUnlock(), []);
-  return <UpdateGate><MonetizationProvider tally={getAppTally()}><App /></MonetizationProvider></UpdateGate>;
+  return <UpdateGate><MonetizationProvider tally={getAppTally()}><SocialProvider><App /></SocialProvider></MonetizationProvider></UpdateGate>;
 }
 
 function App() {
@@ -63,6 +69,13 @@ function App() {
   const [showShare, setShowShare] = useState(false);
   // Bumped by « Revoir le tutoriel »: remounts the tutorial, which re-reads the preference.
   const [tutorialKey, setTutorialKey] = useState(0);
+  const { view: social } = useSocial();
+  /** 1.7.0: table of an accepted invitation, joined by the online lobby. */
+  const [inviteRoom, setInviteRoom] = useState<string | undefined>();
+  // 1.7.0: friends see whether this player is in a solo game.
+  useEffect(() => {
+    setAppActivity(screen === 'game' ? (solo ? 'solo' : 'local') : 'menu');
+  }, [screen, solo]);
 
   useEffect(() => {
     let active = true;
@@ -190,16 +203,24 @@ function App() {
           onStartMulti={(playerCount, names) => requestStart({ kind: 'multi', playerCount, names })}
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}
           onShare={() => setShowShare(true)}
+          onPlayers={() => whenOnline(() => setScreen('players'))}
           config={config}
         />
       )}
-      {screen === 'online' && <OnlineLobby config={config} onBack={()=>{setMenuMode('menu');setScreen('home');}} onLocal={()=>{setMenuMode('multi');setScreen('local');}}/>}
+      {screen === 'players' && (
+        <PlayersScreen
+          onBack={() => { setMenuMode('menu'); setScreen('home'); }}
+          onCreateTable={() => whenOnline(() => setScreen('online'))}
+        />
+      )}
+      {screen === 'online' && <OnlineLobby config={config} pseudo={social?.me?.pseudo} inviteRoom={inviteRoom} onInviteHandled={()=>setInviteRoom(undefined)} onBack={()=>{setMenuMode('menu');setScreen('home');}} onLocal={()=>{setMenuMode('multi');setScreen('local');}}/>}
       {screen === 'settings' && (
         <SettingsScreen
           config={config}
           preGame={pendingStart ? { table: startLabel, detail: startDetail } : undefined}
           onSave={saveSettings}
           onReplayTutorial={() => setTutorialKey(k => k + 1)}
+          profile={<ProfileSettings />}
           onBack={() => {
             // Back from a pending game returns to its setup, not to the main menu.
             setMenuMode(pendingStart ? menuMode : 'menu');
@@ -228,6 +249,8 @@ function App() {
       )}
       </div>
       {showShare && <ShareScreen onClose={() => setShowShare(false)} />}
+      <SocialOverlay onJoin={(roomId) => { setPendingStart(null); setInviteRoom(roomId); setScreen('online'); }} />
+      <PseudoGate />
       <StartupTutorial key={tutorialKey} />
       {/* Portrait only: the bottom of the screen is the banner slot. */}
       <AdBanner />
