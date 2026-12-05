@@ -12,6 +12,7 @@ import {
   OnlineRequestError,
 } from "@/game/online/client";
 import GameRulesFields from "../rules/GameRulesFields";
+import { MODE_LABEL, applyMode } from "@/game/core/variants";
 import OnlineGameScreen from "./OnlineGameScreen";
 interface Props {
   config: GameConfig;
@@ -19,19 +20,6 @@ interface Props {
   onLocal: () => void;
 }
 type Tab = "list" | "create" | "join";
-/** Rules the 2v2 mode normalises away on the server, with the reason shown to the creator. */
-const TEAMS_LOCKED = {
-  chopObligatoire: "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-  malusChopOuverture: "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-  malusChopJoueurOuvertActif:
-    "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-  malusChopJoueurOuvert:
-    "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-  chopSeulementOuverture:
-    "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-  chopCarteObligatoireAJouer:
-    "Le mode 2 contre 2 joue sans obligation ni malus CHOP.",
-} as const;
 const ONLINE_AI_LOCKED = {
   aiDifficulty:
     "Aucun robot dans une table en ligne : ce réglage ne s'applique pas.",
@@ -59,10 +47,12 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
     [tab, setTab] = useState<Tab>("list"),
     [showRules, setShowRules] = useState(false);
   // A table keeps the rules chosen here, even if the general settings change later.
+  // 1.6.0: a new table starts in Rami serré (the creator can pick another mode).
   const [rules, setRules] = useState<GameConfig>(() => ({
-    ...config,
+    ...applyMode(config, "serre"),
     variant: config.variant ?? "classic",
   }));
+  const [absentReplace, setAbsentReplace] = useState<"host" | "vote">("host");
   const pending = useRef(false),
     retry = useRef<Record<string, unknown> | null>(null);
   const accept = useCallback(
@@ -331,6 +321,12 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                   Temps pour jouer quand un joueur est absent :{" "}
                   <strong>{room.absentMinutes ? `${room.absentMinutes} min` : "désactivé"}</strong>
                 </p>
+                <p>
+                  Remplacement d’un joueur absent :{" "}
+                  <strong data-room-absent-replace>
+                    {room.absentReplace === "vote" ? "par vote" : "par l’hôte"}
+                  </strong>
+                </p>
                 <p data-room-replacement>
                   Remplacement d’un joueur ayant quitté la partie :{" "}
                   <strong>
@@ -563,6 +559,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                     password,
                     allowReplacement,
                     absentMinutes,
+                    absentReplace,
                     config: tableConfig,
                   });
                 }}
@@ -650,9 +647,23 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                     <option value={5}>5 minutes</option>
                   </select>
                 </label>
+                <label className="block mb-1 text-sm text-slate-300">
+                  Remplacement d’un joueur absent
+                  <select
+                    data-absent-replace
+                    value={absentReplace}
+                    onChange={(e) => setAbsentReplace(e.target.value as "host" | "vote")}
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-700 text-white border border-slate-600"
+                  >
+                    <option value="host">Par l’hôte</option>
+                    <option value="vote">Par vote (tous les joueurs restants)</option>
+                  </select>
+                </label>
                 <p className="text-[11px] text-slate-500 mb-3">
                   Si un joueur est hors ligne ou ne joue pas, un compte à rebours
-                  s’affiche. À zéro, un robot joue à sa place jusqu’à son retour.
+                  s’affiche. À zéro, l’hôte (ou le vote de tous les autres joueurs)
+                  décide de le remplacer : un spectateur prend le siège s’il y en a
+                  un, sinon un robot joue à sa place jusqu’à son retour.
                 </p>
                 <p className="text-[11px] text-slate-500 mb-3">
                   Si activé, un spectateur peut reprendre le siège (et la main
@@ -701,7 +712,8 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                     className="mt-2 text-xs text-slate-300"
                     data-create-rules-summary
                   >
-                    Mode {teamMode ? "2 contre 2" : "classique"} ·{" "}
+                    {tableConfig.mode ? MODE_LABEL[tableConfig.mode] : "Personnalisé"} ·{" "}
+                    {teamMode ? "2 contre 2" : "classique"} ·{" "}
                     {tableConfig.playerCount} joueurs · CHOP obligatoire{" "}
                     {tableConfig.chopObligatoire ? "oui" : "non"} · tierce
                     obligatoire {tableConfig.tierceObligatoire ? "oui" : "non"}{" "}
@@ -718,19 +730,17 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                     <GameRulesFields
                       config={tableConfig}
                       showAi={false}
-                      locked={{
-                        ...ONLINE_AI_LOCKED,
-                        ...(teamMode ? TEAMS_LOCKED : {}),
-                      }}
+                      locked={ONLINE_AI_LOCKED}
                       onChange={(key, value) =>
                         setRules((prev) => ({ ...prev, [key]: value }))
                       }
+                      onConfig={(next) => setRules({ ...next, variant: rules.variant })}
                     />
                     <button
                       type="button"
                       className="btn-secondary w-full py-3 mt-3"
                       onClick={() =>
-                        setRules({ ...config, variant: rules.variant })
+                        setRules({ ...applyMode(config, "serre"), variant: rules.variant })
                       }
                     >
                       🔄 Règles par défaut

@@ -55,6 +55,8 @@ export interface Room {
   turnSince?: number;
   /** 1.5.0: player id whose current turn the robot finishes (he resumed during it). */
   robotTurn?: string;
+  /** 1.6.0: who decides to replace an absent player once his countdown ends (absent = host). */
+  absentReplace?: "host" | "vote";
 }
 export interface Store {
   sequence?: number;

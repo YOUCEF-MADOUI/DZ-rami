@@ -88,6 +88,8 @@ export interface RoomView extends RoomSummary {
   }[];
   /** 1.5.0: absent-player timer of this table, in minutes (0 = off). */
   absentMinutes: number;
+  /** 1.6.0: who decides to replace an absent player. */
+  absentReplace: "host" | "vote";
   /** 1.5.0: countdown of the current player, shown while he is offline or idle. */
   absent?: { playerId: string; leftMs: number };
   game: OnlineGame | null;

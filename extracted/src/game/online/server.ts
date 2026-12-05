@@ -33,6 +33,7 @@ import {
 } from "./store";
 import * as engine from "../core/engine";
 import { normalizeVariantConfig } from "../core/team-rules";
+import { enforceMode, isGameMode } from "../core/variants";
 import { projectPlayerView, projectSpectatorView } from "../core/public-view";
 import { drawVisualEvent } from "../../components/presentation/table-motion";
 import { assertDeckIntegrity } from "../core/deck-integrity";
@@ -71,6 +72,12 @@ function absentMinutes(value: unknown): number {
   if (value === undefined) return 2;
   if (!ABSENT_MINUTES.includes(value as number)) fail("Temps d’absence invalide.");
   return value as number;
+}
+/** 1.6.0: who decides to replace an absent player (default: the host). */
+function absentReplace(value: unknown): "host" | "vote" {
+  if (value === undefined) return "host";
+  if (value !== "host" && value !== "vote") fail("Remplacement d’un absent invalide : par l’hôte ou par vote.");
+  return value as "host" | "vote";
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -158,11 +165,32 @@ function configFrom(value: unknown): GameConfig {
   )
     fail("Mode inconnu : choisissez Rami classique ou 2 contre 2.");
   out.variant = input.variant === "teams" ? "teams" : "classic";
+  // 1.6.0: mode label, settable thresholds (absent = by player count), new rules.
+  if (input.mode !== undefined && !isGameMode(input.mode))
+    fail("Mode de jeu inconnu : rami blanc, rami serré ou rami serré CHOP obligatoire.");
+  if (input.mode !== undefined) out.mode = input.mode as GameConfig["mode"];
+  else delete out.mode;
+  for (const key of ["suiteOuverture", "viergeOuverture"] as const) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) {
+      delete out[key];
+      continue;
+    }
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 300)
+      fail(`Paramètre invalide : ${key} doit être un entier entre 0 et 300.`);
+    out[key] = raw as number;
+  }
+  for (const key of ["ramiDirect", "derniereCarte"] as const) {
+    const raw = input[key] ?? false;
+    if (typeof raw !== "boolean")
+      fail(`Paramètre invalide : ${key} doit être vrai ou faux.`);
+    out[key] = raw as boolean;
+  }
   if (out.variant === "teams" && out.playerCount !== 4)
     fail("Le mode 2 contre 2 exige quatre joueurs.");
   // Teams normalisation stays authoritative: a crafted request cannot enable CHOP
   // obligations or malus in 2v2, whatever the browser sent.
-  return normalizeVariantConfig(out);
+  return enforceMode(normalizeVariantConfig(out));
 }
 function restoreReferences(state: GameState) {
   if (state.turnState) {
@@ -462,6 +490,7 @@ export class OnlineService {
           ...(m.standIn ? { standIn: true } : {}),
         })),
         absentMinutes: room.absentMinutes ?? 0,
+        absentReplace: room.absentReplace ?? "host",
         ...this.absentView(room),
         game: state
           ? {
@@ -474,7 +503,7 @@ export class OnlineService {
               roundNumber: state.roundNumber,
               suite: state.suite,
               lastOpeningTotal: state.lastOpeningTotal ?? 0,
-              vierge: INITIAL_THRESHOLDS[state.config.playerCount],
+              vierge: state.initialThreshold,
               turnPhase: state.turnState?.phase ?? null,
               myDraft:
                 member && state.turnState?.playerId === viewerId
@@ -694,6 +723,7 @@ export class OnlineService {
           spectators: [],
           allowReplacement: replacement as boolean,
           absentMinutes: absentMinutes(input.absentMinutes),
+          absentReplace: absentReplace(input.absentReplace),
           state: null,
           revision: 0,
           updated: this.now(),

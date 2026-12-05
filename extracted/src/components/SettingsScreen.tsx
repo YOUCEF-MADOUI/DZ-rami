@@ -127,7 +127,7 @@ export default function SettingsScreen({ config, onSave, onBack, preGame, onRepl
           </div>
         </div>
 
-        <GameRulesFields config={localConfig} onChange={update} />
+        <GameRulesFields config={localConfig} onChange={update} onConfig={setLocalConfig} />
 
         {/* Reset */}
         <button

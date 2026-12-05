@@ -1,5 +1,7 @@
 "use client";
-import { GameConfig } from "@/game/core/types";
+import { GameConfig, INITIAL_THRESHOLDS } from "@/game/core/types";
+import { updateRule } from "@/game/core/variants";
+import ModePicker from "./ModePicker";
 
 type NumericConfigField = {
   [Key in keyof GameConfig]-?: Exclude<
@@ -10,7 +12,7 @@ type NumericConfigField = {
     : never;
 }[keyof GameConfig];
 type BooleanConfigField = {
-  [Key in keyof GameConfig]-?: GameConfig[Key] extends boolean ? Key : never;
+  [Key in keyof GameConfig]-?: Exclude<GameConfig[Key], undefined> extends boolean ? Key : never;
 }[keyof GameConfig];
 
 export interface RulesFieldsProps {
@@ -22,6 +24,56 @@ export interface RulesFieldsProps {
   readOnly?: boolean;
   /** Online tables never contain robots. */
   showAi?: boolean;
+  /**
+   * 1.6.0: whole-config updates. When given, the mode picker is shown and every
+   * edit goes through updateRule (a changed preset value drops the mode label).
+   */
+  onConfig?: (config: GameConfig) => void;
+}
+
+/** 1.6.0: SUITE / VIERGE — "selon le nombre de joueurs" (absent) or a number 0–300. */
+function ThresholdSetting({
+  label,
+  field,
+  config,
+  reason,
+  onUpdate,
+}: {
+  label: string;
+  field: "suiteOuverture" | "viergeOuverture";
+  config: GameConfig;
+  reason?: string;
+  onUpdate: (field: "suiteOuverture" | "viergeOuverture", value: number | undefined) => void;
+}) {
+  const value = config[field];
+  const byCount = INITIAL_THRESHOLDS[config.playerCount];
+  const disabled = Boolean(reason);
+  return (
+    <div data-setting={field} className="py-3 border-b border-slate-700">
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-sm ${disabled ? "text-slate-500" : "text-slate-300"}`}>{label}</span>
+        {value === undefined ? (
+          <span className="w-12 text-center font-mono font-bold text-amber-400">{byCount}</span>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={disabled} aria-label={`Diminuer ${label}`}
+              onClick={() => onUpdate(field, Math.max(0, value - 10))}
+              className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-lg flex items-center justify-center disabled:opacity-40">−</button>
+            <span className="w-12 text-center font-mono font-bold text-amber-400">{value}</span>
+            <button type="button" disabled={disabled} aria-label={`Augmenter ${label}`}
+              onClick={() => onUpdate(field, Math.min(300, value + 10))}
+              className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-lg flex items-center justify-center disabled:opacity-40">+</button>
+          </div>
+        )}
+      </div>
+      <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-400">
+        <input type="checkbox" checked={value === undefined} disabled={disabled}
+          onChange={(e) => onUpdate(field, e.target.checked ? undefined : byCount)} />
+        Selon le nombre de joueurs ({byCount})
+      </label>
+      {reason && <span className="text-[11px] text-slate-500 block pt-1">{reason}</span>}
+    </div>
+  );
 }
 
 interface NumberSettingProps {
@@ -148,13 +200,19 @@ export default function GameRulesFields({
   locked = {},
   readOnly = false,
   showAi = true,
+  onConfig,
 }: RulesFieldsProps) {
+  const modeLocked: Partial<Record<keyof GameConfig, string>> =
+    config.mode === "blanc" ? { ramiDirect: "Imposé en Rami blanc : on ouvre en posant toutes ses cartes." } : {};
   const reasonFor = (field: keyof GameConfig) =>
-    readOnly ? "Règles de la table, définies par le créateur." : locked[field];
+    readOnly ? "Règles de la table, définies par le créateur." : locked[field] ?? modeLocked[field];
   const update = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => {
-    if (readOnly || locked[key]) return;
-    onChange(key, value);
+    if (readOnly || locked[key] || modeLocked[key]) return;
+    if (onConfig) onConfig(updateRule(config, key, value));
+    else onChange(key, value);
   };
+  const updateThreshold = (field: "suiteOuverture" | "viergeOuverture", value: number | undefined) =>
+    update(field, value);
   const updateNumber: NumberSettingProps["onUpdate"] = (field, value) =>
     update(field, value);
   const updateToggle: ToggleSettingProps["onUpdate"] = (field, value) =>
@@ -162,6 +220,12 @@ export default function GameRulesFields({
   const chopLocked = reasonFor("chopObligatoire");
   return (
     <div className="space-y-6">
+      {onConfig && <ModePicker config={config} onChange={onConfig} readOnly={readOnly} />}
+      {!onConfig && readOnly && (
+        <p data-mode-label className="text-sm text-slate-300">
+          Mode : <strong>{config.mode === "blanc" ? "Rami blanc" : config.mode === "serre" ? "Rami serré" : config.mode === "serre-chop" ? "Rami serré CHOP obligatoire" : "Personnalisé"}</strong>
+        </p>
+      )}
       {/* CHOP */}
       <div>
         <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
@@ -248,6 +312,49 @@ export default function GameRulesFields({
           <p className="text-[11px] text-slate-500 pb-3 pt-1">
             Si activé, le moteur refuse l&apos;ouverture tant qu&apos;une tierce
             naturelle (sans Joker) n&apos;est pas présente dans la VIERGE.
+          </p>
+          <ThresholdSetting
+            label="SUITE de la première ouverture"
+            field="suiteOuverture"
+            config={config}
+            reason={reasonFor("suiteOuverture")}
+            onUpdate={updateThreshold}
+          />
+          <p className="text-[11px] text-slate-500 pb-3 pt-1">
+            Total à atteindre pour ouvrir. Ensuite il passe au total de la
+            dernière ouverture + 1 ; s&apos;il part de 0, il reste à 0.
+          </p>
+          <ThresholdSetting
+            label="VIERGE"
+            field="viergeOuverture"
+            config={config}
+            reason={reasonFor("viergeOuverture")}
+            onUpdate={updateThreshold}
+          />
+          <p className="text-[11px] text-slate-500 pb-3 pt-1">
+            Points sans Joker exigés à l&apos;ouverture.
+          </p>
+          <ToggleSetting
+            label="Rami direct"
+            value={Boolean(config.ramiDirect)}
+            field="ramiDirect"
+            reason={reasonFor("ramiDirect")}
+            onUpdate={updateToggle}
+          />
+          <p className="text-[11px] text-slate-500 pb-3 pt-1">
+            On n&apos;ouvre qu&apos;en posant toutes ses cartes dans le même tour
+            (rami). Sinon il faut reprendre sa main.
+          </p>
+          <ToggleSetting
+            label="Dernière carte"
+            value={Boolean(config.derniereCarte)}
+            field="derniereCarte"
+            reason={reasonFor("derniereCarte")}
+            onUpdate={updateToggle}
+          />
+          <p className="text-[11px] text-slate-500 pb-3 pt-1">
+            Avec une seule carte en main, on ne peut pas choper la défausse du
+            joueur précédent : il faut piocher.
           </p>
         </div>
       </div>
