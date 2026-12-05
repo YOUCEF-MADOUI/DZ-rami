@@ -94,3 +94,9 @@ export function roomWithTable(): RoomView {
   } as RoomView;
 }
 
+
+/** The same room right after a rami: the round is over, the viewer still has cards. */
+export function roundEndRoom(): RoomView {
+  const room = roomWithTable();
+  return { ...room, game: { ...room.game!, phase: 'round_end', turnPhase: null, actions: null } } as RoomView;
+}

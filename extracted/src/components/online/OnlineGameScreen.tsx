@@ -198,7 +198,7 @@ export default function OnlineGameScreen({
     openingStatus: null,
     invalidSelection:
       myPlayTurn && !game.myDraft.length && selection.length >= 3 && !detectedType && !multiPlacements,
-    canReport: !spectator && !mine && game.phase === "playing",
+    canReport: !spectator && !mine && (game.phase === "playing" || game.phase === "round_end"),
   });
   const placeAll = async () => {
     if (!multiPlacements || !canPlay) return;
@@ -634,7 +634,7 @@ export default function OnlineGameScreen({
         {/* Same rule as the local screen: a returned carré is visible at once. */}
         <BasePile cards={game.baseCards ?? []} onInspect={() => setBaseInspect(true)} />
       </div>
-      {game.phase === "playing" && !spectator && (
+      {(game.phase === "playing" || game.phase === "round_end") && !spectator && (
         <section
           aria-label={`Zone de ${viewer.name}`}
           data-player-zone={viewer.id}
@@ -1015,7 +1015,7 @@ export default function OnlineGameScreen({
                   ))}
                 </select>
                 <button
-                  disabled={disabled || game.phase !== "playing"}
+                  disabled={disabled || (game.phase !== "playing" && game.phase !== "round_end")}
                   onClick={() => {
                     void act({ type: "report", accusedId: report, fault });
                     setReport("");

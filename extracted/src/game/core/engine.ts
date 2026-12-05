@@ -1,5 +1,5 @@
 import { enforceMode, initialSuite, viergeThreshold } from './variants';
-import { normalizeVariantConfig, isTeamMode, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores } from './team-rules';
+import { normalizeVariantConfig, isTeamMode, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
 // =====================================================
@@ -219,6 +219,9 @@ export function performDrawing(state: GameState): GameState {
 
 function startNewRoundImpl(state: GameState): GameState {
   if(state.phase==='game_end')return state;
+  // 1.6.0: a report filed after the rami may have pushed a total to the target.
+  const ended=finalizeScoreLimit(state);
+  if(ended.phase==='game_end')return ended;
   const deck = shuffleDeck(createDeck());
   const roundStarterIndex = state.roundNumber === 0
     ? state.firstPlayerIndex
@@ -1158,7 +1161,7 @@ function reportFaultImpl(
   accusedId: string,
   type: FaultType
 ): FaultReportResult {
-  if (state.phase !== 'playing') {
+  if (state.phase !== 'playing' && state.phase !== 'round_end') {
     return { state, valid: false, message: 'Impossible de signaler maintenant' };
   }
   const accused = state.players.find(player => player.id === accusedId);
@@ -1204,6 +1207,14 @@ function reportFaultImpl(
     timestamp: Date.now(),
   };
 
+  if (state.phase === 'round_end' && isFaultTrue(state, snapshot, accusedId, type)) {
+    const fault = createFault(accusedId, type, state.config);
+    return {
+      state: addLateFault(state, accused, fault, { ...record, confirmed: true }, action),
+      valid: true,
+      message: `Faute confirmée : ${accused.name} — ${label} (+${fault.penalty}), comptée dans la manche terminée.`,
+    };
+  }
   if (isFaultTrue(state, snapshot, accusedId, type)) {
     // Correct accusation: penalise the accused and end the round.
     const fault = createFault(accusedId, type, state.config);
@@ -1241,6 +1252,35 @@ function reportFaultImpl(
     },
     valid: false,
     message: `Contrôle effectué : ${accused.name} n'a pas commis « ${label} ». Aucune pénalité.`,
+  };
+}
+
+/**
+ * 1.6.0: a fault confirmed after the round ended adds its penalty to the round
+ * that just ended (score and breakdown) and to the running total. In 2 contre
+ * 2 the team line changes and settleTeamScores recomputes the players.
+ */
+function addLateFault(state: GameState, accused: Player, fault: Fault, record: ReportRecord, action: TurnAction): GameState {
+  const last = state.roundResults.at(-1);
+  if (!last) return state;
+  const key = isTeamMode(state.config) ? teamOf(accused) : accused.id;
+  const result: RoundResult = {
+    ...last,
+    scores: { ...last.scores, [key]: (last.scores[key] ?? 0) + fault.penalty },
+    scoreBreakdown: { ...last.scoreBreakdown, [key]: [...(last.scoreBreakdown?.[key] ?? []), { label: fault.description, points: fault.penalty }] },
+    faults: [...(last.faults ?? []), fault],
+  };
+  return {
+    ...state,
+    faults: [...state.faults, fault],
+    reports: [...state.reports, record],
+    actionHistory: [...state.actionHistory, action],
+    roundResults: [...state.roundResults.slice(0, -1), result],
+    players: isTeamMode(state.config) ? state.players : state.players.map(p => p.id !== accused.id ? p : {
+      ...p,
+      score: p.score + fault.penalty,
+      roundScores: p.roundScores.length ? [...p.roundScores.slice(0, -1), p.roundScores.at(-1)! + fault.penalty] : [fault.penalty],
+    }),
   };
 }
 
@@ -1625,5 +1665,8 @@ export function finalizeScoreLimit(state: GameState): GameState {
 }
 export function reportFault(...args: Parameters<typeof reportFaultImpl>): ReturnType<typeof reportFaultImpl> {
   const result=reportFaultImpl(...args);
-  return {...result,state:finalizeScoreLimit(settleTeamScores(result.state))};
+  // A late report (round already over) never ends the game by itself: the game
+  // ends when the next round would start (spec 1.6.0, after a rami).
+  const settled=settleTeamScores(result.state);
+  return {...result,state:args[0].phase==='round_end'?settled:finalizeScoreLimit(settled)};
 }
