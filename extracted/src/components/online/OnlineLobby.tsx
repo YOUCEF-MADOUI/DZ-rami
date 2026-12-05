@@ -286,6 +286,10 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
                 disabled={disabled}
                 onAddBot={(slot, difficulty) => void submit({ command: "addBot", slot, difficulty })}
                 onRemoveBot={(slot) => void submit({ command: "removeBot", slot })}
+                variant={room.variant}
+                canMove={room.viewerRole === "player" && room.members.some((m) => m.playerId === room.viewerId && !m.bot)}
+                onMove={(slot) => void submit({ command: "moveSeat", slot })}
+                onShuffle={() => void submit({ command: "shuffleSeats" })}
               />
             </div>
             <div>

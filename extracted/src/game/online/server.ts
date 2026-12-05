@@ -14,11 +14,12 @@ import {
   getSeatOrder,
   RANKS,
   SUITS,
+  type GameCard,
   type GameConfig,
   type GameState,
   type JokerPlacement,
 } from "../core/types";
-import { withDeckRandom } from "../core/deck";
+import { shuffleDeck, withDeckRandom } from "../core/deck";
 import { executeAITurn } from "../ai/ai-player";
 import type { AIDifficulty } from "../core/types";
 import { TOKEN_PATTERN } from "./protocol";
@@ -203,6 +204,11 @@ function restoreReferences(state: GameState) {
   }
   assertDeckIntegrity(state);
 }
+/** Fisher-Yates with the command's scoped random (seedable through withDeckRandom). */
+function shuffleSlots(slots: number[]): number[] {
+  return shuffleDeck(slots.map((slot) => ({ id: String(slot) }) as GameCard)).map((c) => Number(c.id));
+}
+
 export class OnlineService {
   private data: Store = { version: 1, sessions: {}, rooms: {} };
   private readonly bootedAt: number;
@@ -884,7 +890,7 @@ export class OnlineService {
       // Optimistic revision only guards commands that mutate shared state. Leaving
       // or deleting one's own table must answer on authorisation, not staleness.
       if (
-        ["ready", "start", "action", "claimHost", "addBot", "removeBot"].includes(cmd) &&
+        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats"].includes(cmd) &&
         input.revision !== r.revision
       )
         fail(
@@ -973,6 +979,28 @@ export class OnlineService {
           r.members = r.members.filter((m) => m !== taken);
           message = "Robot retiré.";
         }
+      } else if (cmd === "moveSeat") {
+        // 1.6.0: any seated human picks a free seat before the start (in 2 contre
+        // 2 that also picks the team). Ready flag and host role are kept.
+        if (r.state) fail("La partie a déjà commencé.", 409, "table_started");
+        const slot = input.slot;
+        if (!Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= r.config.playerCount)
+          fail("Place invalide.");
+        if (r.members.some((m) => m.slot === slot)) fail("Place occupée.", 409);
+        member.slot = slot as number;
+        r.members.sort((a, b) => a.slot - b.slot);
+        message = "Vous avez changé de place.";
+      } else if (cmd === "shuffleSeats") {
+        // 1.6.0: the host deals the seats at random (humans and robots).
+        if (r.host !== key) fail("Seul l’hôte peut tirer les places au hasard.", 403);
+        if (r.state) fail("La partie a déjà commencé.", 409, "table_started");
+        const slots = shuffleSlots(r.members.map((m) => m.slot));
+        r.members.forEach((m, i) => {
+          m.slot = slots[i];
+          if (isBot(m)) m.session = `bot:${m.slot}`;
+        });
+        r.members.sort((a, b) => a.slot - b.slot);
+        message = "Places tirées au hasard.";
       } else if (cmd === "ready") {
         if (r.state) fail("La partie a déjà commencé.");
         if (typeof input.ready !== "boolean") fail("Statut invalide.");
