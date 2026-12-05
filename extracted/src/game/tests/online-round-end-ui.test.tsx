@@ -37,3 +37,23 @@ describe('online round end', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'report', accusedId: room.members[1].playerId }));
   });
 });
+
+describe('online ready for the next round (1.6.0)', () => {
+  it('the bar lists who is awaited', () => {
+    const room = roundEndRoom();
+    const send = vi.fn(async () => true);
+    mount({ ...room, nextRound: { readyIds: [room.members[1].playerId], waiting: ['Yacine', 'Karim'], meReady: false } }, send);
+    expect(host!.querySelector('[data-waiting-next]')?.textContent).toContain('En attente de : Yacine, Karim');
+    const ready = host!.querySelector<HTMLButtonElement>('[data-ready-next]')!;
+    expect(ready.textContent).toContain('Prêt pour la manche suivante');
+    expect(Array.from(host!.querySelectorAll('button')).some(b => b.textContent?.includes('Manche Suivante'))).toBe(false);
+    act(() => ready.click());
+    expect(send).toHaveBeenCalledWith({ type: 'readyNext' });
+  });
+
+  it('the button is disabled once pressed', () => {
+    const room = roundEndRoom();
+    mount({ ...room, nextRound: { readyIds: [room.viewerId], waiting: ['Karim'], meReady: true } }, vi.fn(async () => true));
+    expect(host!.querySelector<HTMLButtonElement>('[data-ready-next]')!.disabled).toBe(true);
+  });
+});

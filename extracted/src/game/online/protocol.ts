@@ -14,8 +14,7 @@ export type OnlineAction =
         | "chop"
         | "cancelChop"
         | "confirmOpening"
-        | "takeBack"
-        | "nextRound";
+        | "takeBack";
     }
   | { type: "discard"; cardId: string; faceDown?: boolean }
   | {
@@ -31,6 +30,8 @@ export type OnlineAction =
   | { type: "stopWatching" }
   /** 1.5.0: an absent player replaced by a robot takes his seat back. */
   | { type: "resume" }
+  /** 1.6.0: ready for the next round (top-level command readyNext). */
+  | { type: "readyNext" }
   | { type: "replace"; slot?: number };
 export interface RoomSpectator { name: string; connected: boolean }
 export interface RoomSummary {
@@ -90,6 +91,8 @@ export interface RoomView extends RoomSummary {
   absentMinutes: number;
   /** 1.6.0: who decides to replace an absent player. */
   absentReplace: "host" | "vote";
+  /** 1.6.0: between rounds, who is ready for the next one. */
+  nextRound?: { readyIds: string[]; waiting: string[]; meReady: boolean };
   /** 1.5.0: countdown of the current player, shown while he is offline or idle. */
   absent?: { playerId: string; leftMs: number };
   game: OnlineGame | null;

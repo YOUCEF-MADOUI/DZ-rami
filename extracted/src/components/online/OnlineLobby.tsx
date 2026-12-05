@@ -174,7 +174,7 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
   const room = snapshot?.room,
     disabled = busy || !connected;
   const send = (action: OnlineAction) =>
-    action.type === "replace" || action.type === "stopWatching" || action.type === "resume"
+    action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext"
       ? // Seating commands live at the top level of the protocol.
         submit({
           command: action.type,

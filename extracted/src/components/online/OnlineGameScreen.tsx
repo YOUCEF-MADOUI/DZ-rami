@@ -460,16 +460,18 @@ export default function OnlineGameScreen({
       {game.phase === "round_end" && (
         <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
           <span>Manche terminée — {room.name}</span>
-          {room.hostPlayerId === room.viewerId ? (
+          {!spectator && (
             <button
-              className="btn-primary px-3 py-1 text-xs"
-              disabled={disabled}
-              onClick={() => void act({ type: "nextRound" })}
+              data-ready-next
+              className="btn-primary w-auto px-3 py-1 text-xs"
+              disabled={disabled || !!room.nextRound?.meReady}
+              onClick={() => void act({ type: "readyNext" })}
             >
-              Manche Suivante
+              {room.nextRound?.meReady ? "✅ Prêt" : "Prêt pour la manche suivante"}
             </button>
-          ) : (
-            <span>En attente de l’hôte…</span>
+          )}
+          {!!room.nextRound?.waiting.length && (
+            <span data-waiting-next>En attente de : {room.nextRound.waiting.join(", ")}</span>
           )}
           <button
             className="btn-secondary w-auto justify-self-end text-xs px-2 py-1.5 flex-shrink-0"

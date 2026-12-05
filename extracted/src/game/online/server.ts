@@ -204,6 +204,22 @@ function restoreReferences(state: GameState) {
   }
   assertDeckIntegrity(state);
 }
+/** 1.6.0: robots, players who left and seats a robot plays never hold the next round. */
+function countsReadyNext(m: Member): boolean {
+  return isBot(m) || !!m.left || !!m.standIn || !!m.readyNext;
+}
+function nextRoundView(room: Room, viewer: Member | undefined) {
+  return {
+    readyIds: room.members.filter(countsReadyNext).map((m) => `player-${m.slot}`),
+    waiting: room.members.filter((m) => !countsReadyNext(m)).map((m) => m.name),
+    meReady: !!viewer && countsReadyNext(viewer),
+  };
+}
+/** Starts the ready phase clock when a round ends. */
+function markRoundEnd(room: Room, before: GameState, after: GameState, now: number) {
+  if (after.phase === "round_end" && before.phase !== "round_end") room.roundEndSince = now;
+}
+
 /** Fisher-Yates with the command's scoped random (seedable through withDeckRandom). */
 function shuffleSlots(slots: number[]): number[] {
   return shuffleDeck(slots.map((slot) => ({ id: String(slot) }) as GameCard)).map((c) => Number(c.id));
@@ -498,6 +514,7 @@ export class OnlineService {
         absentMinutes: room.absentMinutes ?? 0,
         absentReplace: room.absentReplace ?? "host",
         ...this.absentView(room),
+        ...(state?.phase === "round_end" ? { nextRound: nextRoundView(room, member) } : {}),
         game: state
           ? {
               ...(member
@@ -641,6 +658,7 @@ export class OnlineService {
           continue;
         }
         this.markTurn(room, state, updated);
+        markRoundEnd(room, state, updated, this.now());
         room.state = updated;
         room.revision++;
         room.updated = this.now();
@@ -890,7 +908,7 @@ export class OnlineService {
       // Optimistic revision only guards commands that mutate shared state. Leaving
       // or deleting one's own table must answer on authorisation, not staleness.
       if (
-        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats"].includes(cmd) &&
+        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats", "readyNext"].includes(cmd) &&
         input.revision !== r.revision
       )
         fail(
@@ -1001,6 +1019,20 @@ export class OnlineService {
         });
         r.members.sort((a, b) => a.slot - b.slot);
         message = "Places tirées au hasard.";
+      } else if (cmd === "readyNext") {
+        // 1.6.0: the next round starts when every human at the table is ready.
+        if (r.state?.phase !== "round_end") fail("La manche n’est pas terminée.", 409);
+        member.readyNext = true;
+        if (r.members.every(countsReadyNext)) {
+          const state = engine.startNewRound(r.state!);
+          assertDeckIntegrity(state);
+          r.state = state;
+          r.turnSince = this.now();
+          delete r.roundEndSince;
+          delete r.robotTurn;
+          for (const m of r.members) delete m.readyNext;
+          message = state.phase === "game_end" ? "Partie terminée." : "Nouvelle manche.";
+        } else message = "Prêt pour la manche suivante.";
       } else if (cmd === "ready") {
         if (r.state) fail("La partie a déjà commencé.");
         if (typeof input.ready !== "boolean") fail("Statut invalide.");
@@ -1048,13 +1080,11 @@ export class OnlineService {
           viewerId = `player-${member.slot}`;
         if (
           type !== "report" &&
-          type !== "nextRound" &&
           state!.players[state!.currentPlayerIndex].id !== viewerId
         )
           fail("Ce n’est pas votre tour.", 403);
         if (
           type !== "report" &&
-          type !== "nextRound" &&
           (member.standIn || r.robotTurn === viewerId)
         )
           fail(
@@ -1167,13 +1197,6 @@ export class OnlineService {
             message = result.message;
             break;
           }
-          case "nextRound":
-            if (r.host !== key)
-              fail("Seul l’hôte peut lancer la manche suivante.", 403);
-            if (state!.phase !== "round_end")
-              fail("La manche n’est pas terminée.");
-            updated = engine.startNewRound(state!);
-            break;
           default:
             fail("Action inconnue.");
         }
@@ -1184,6 +1207,7 @@ export class OnlineService {
           );
         assertDeckIntegrity(updated);
         if (type !== "report") this.markTurn(r, state!, updated);
+        markRoundEnd(r, state!, updated, this.now());
         r.state = updated;
       } else fail("Commande inconnue.");
     }

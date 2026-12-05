@@ -26,6 +26,8 @@ export interface Member {
   bot?: { difficulty: AIDifficulty };
   /** 1.5.0: the absent-player timer ran out; a robot plays this seat until the player resumes. */
   standIn?: boolean;
+  /** 1.6.0: pressed "Prêt pour la manche suivante" at the end of the round. */
+  readyNext?: boolean;
 }
 /** A robot seat: never counts as a present human. */
 export const isBot = (member: Pick<Member, "bot">): boolean => Boolean(member.bot);
@@ -57,6 +59,8 @@ export interface Room {
   robotTurn?: string;
   /** 1.6.0: who decides to replace an absent player once his countdown ends (absent = host). */
   absentReplace?: "host" | "vote";
+  /** 1.6.0: when the current round ended (start of the ready phase). */
+  roundEndSince?: number;
 }
 export interface Store {
   sequence?: number;

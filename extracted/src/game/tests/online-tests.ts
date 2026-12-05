@@ -440,8 +440,11 @@ try {
     assert.equal(other.lastDiscard?.card, null);
     assert(!JSON.stringify(other).includes("h-5-2"));
     assert.deepEqual(mine.roundResults, other.roundResults);
-    const host = Number(snap(0).room!.hostPlayerId.split("-")[1]);
-    action(host, { type: "nextRound" });
+    // 1.6.0: the next round starts when every player is ready (no host-only button).
+    assert.throws(() => action(0, { type: "nextRound" }));
+    cmd(0, "readyNext");
+    assert.equal(snap(0).room!.game!.phase, "round_end");
+    cmd(1, "readyNext");
     assert.equal(snap(0).room!.game!.roundNumber, mine.roundNumber + 1);
   });
   test("RJ and report requests are engine-authoritative and shared", () => {
