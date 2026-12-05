@@ -303,9 +303,13 @@ function planPlay(state: GameState, player: Player): AIDecision[] {
 
   // If player is not opened, try to open
   if (player.status === 'not_opened') {
-    const plan = findBestCombinations(player.hand, state);
-    
-    if (plan.canOpen) {
+    // 1.6.0 rami direct: open only with a plan that lays every card but the discard
+    // (the exhaustive planner, whatever the difficulty: going out is all or nothing).
+    const direct = state.config.ramiDirect;
+    const plan = direct ? findHardPlan(player.hand, state) ?? { combos: [], canOpen: false } : findBestCombinations(player.hand, state);
+    const laid = plan.combos.reduce((n, combo) => n + combo.cards.length, 0);
+
+    if (plan.canOpen && (!direct || laid === player.hand.length - 1)) {
       for (const combo of plan.combos) {
         decisions.push({
           action: 'place',
