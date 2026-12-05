@@ -43,16 +43,21 @@ function playRound(config: GameConfig, seed: number, beforeTurn?: (s: GameState)
 }
 
 describe('robots and the 1.6.0 rules', () => {
-  it('play rami blanc rounds without a stuck turn, and go out when their hand allows it', () => {
+  it('play rami blanc rounds to the end, and go out when their hand allows it', () => {
     let wins = 0;
+    let unfinished = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const playerCount = (2 + (seed % 4)) as GameConfig['playerCount'];
       const state = playRound(applyMode({ ...DEFAULT_CONFIG, playerCount }, 'blanc'), seed);
+      if (state.phase === 'playing') unfinished++;
       const end = state.roundResults.at(-1)?.endType;
       if (state.phase !== 'playing' && (end === 'RS' || end === 'RJ')) wins++;
     }
     // Measured: 1 rami in 40 rounds with the greedy planner, 9 with the exhaustive one.
     expect(wins).toBeGreaterThanOrEqual(5);
+    // Robots chopping every discard (no malus in rami blanc) never drew from the
+    // stock, so the 3-cycle end never came: every round must end on its own.
+    expect(unfinished).toBe(0);
   }, 120_000);
 
   it('a robot with one card never takes the discard under dernière carte', () => {

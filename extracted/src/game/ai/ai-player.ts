@@ -70,6 +70,15 @@ function shouldChop(state: GameState, player: Player): boolean {
   const chopCardValue = state.discardPile[state.discardPile.length - 1];
   if (!chopCardValue) return false;
 
+  // 1.6.0 rami direct: before opening, a CHOP is only worth it when that card lets
+  // the robot go out now; otherwise it draws (robots chopping each other's discards
+  // forever never touched the stock, and the round could not end).
+  if (state.config.ramiDirect && player.status === 'not_opened') {
+    const testHand = [...player.hand, chopCardValue];
+    const plan = findHardPlan(testHand, state);
+    return Boolean(plan?.canOpen && plan.combos.reduce((n, combo) => n + combo.cards.length, 0) === testHand.length - 1);
+  }
+
   if (state.config.chopSeulementOuverture && player.status === 'not_opened') {
     const testHand = [...player.hand, chopCardValue];
     if (!findBestCombinations(testHand, state).canOpen) return false;
