@@ -5,7 +5,8 @@ import { createInitialGameState,startNewRound,placeCombination,confirmOpening,di
 import { teamOf,openingRequirements,scoreEntries,refreshSavedTeamRS } from '../core/team-rules';
 import { assertDeckIntegrity } from '../core/deck-integrity';
 import { executeAITurn } from '../ai/ai-player';
-const config:GameConfig={...DEFAULT_CONFIG,playerCount:4,variant:'teams',chopObligatoire:true,chopSeulementOuverture:true,chopCarteObligatoireAJouer:true};
+// 1.6.0: 2 contre 2 follows the CHOP settings (no more forcing); this fixture plays CHOP without obligation or malus.
+const config:GameConfig={...DEFAULT_CONFIG,playerCount:4,variant:'teams',chopObligatoire:false,malusChopOuverture:0,malusChopJoueurOuvertActif:false,chopSeulementOuverture:true,chopCarteObligatoireAJouer:true};
 const deck=createDeck();const c=(r:Rank,s:Suit,p:1|2=1)=>deck.find(c=>!c.isJoker&&c.rank===r&&c.suit===s&&c.pack===p)!;
 let tests=0;function test(name:string,fn:()=>void){fn();tests++;console.log(`✅ ${name}`);}
 function base(){return startNewRound(createInitialGameState(config,['Sud','Est','Nord','Ouest']));}
@@ -45,7 +46,7 @@ test('Team CHOP preserves opening/use options, without forced draw or malus',()=
    else assert.notEqual(ended.currentPlayerIndex,initial.currentPlayerIndex);
    const undone=rejectChop(chopped);assert.equal(undone.discardPile.at(-1)?.id,top.id);assertDeckIntegrity(undone);assertDeckIntegrity(chopped);
  }
- const classic=createInitialGameState({...config,variant:'classic'},['S','E','N','W']);assert(classic.config.chopObligatoire);assert.equal(classic.config.malusChopOuverture,50);
+ const teamsChop=createInitialGameState({...config,chopObligatoire:true,malusChopOuverture:50},['S','E','N','W']);assert(teamsChop.config.chopObligatoire);assert.equal(teamsChop.config.malusChopOuverture,50);
 });
 test('Team CHOP permits a legal opening using the chopped card, including exempt partner',()=>{
  for(const partnerOpened of [false,true]){

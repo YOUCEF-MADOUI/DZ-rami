@@ -317,6 +317,16 @@ export interface GameConfig {
   carreNotRecoveredPenalty: number; // Default: +100
   playableDiscardPenalty: number;   // Default: +100
   targetScore?: number;             // Optional: end game when someone reaches this
+  /** 1.6.0: preset label (rami blanc / serré / serré CHOP obligatoire); absent = custom or old config. */
+  mode?: 'blanc' | 'serre' | 'serre-chop';
+  /** 1.6.0: SUITE of the first opening; absent = by player count. 0 stays 0 all round. */
+  suiteOuverture?: number;
+  /** 1.6.0: VIERGE (natural points of an opening); absent = by player count. */
+  viergeOuverture?: number;
+  /** 1.6.0: an opening must go out in the same turn. */
+  ramiDirect?: boolean;
+  /** 1.6.0: a player holding one card cannot take the previous player's discard. */
+  derniereCarte?: boolean;
 }
 
 export const DEFAULT_CONFIG: GameConfig = {

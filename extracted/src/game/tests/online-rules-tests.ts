@@ -202,7 +202,7 @@ async function main() {
     assert(String((await json(attempt)).error).includes("Commande inconnue"));
     assert.deepEqual((await roomOf(host)).config, hostRules);
   });
-  await test("2v2 forces four players and disables CHOP rules even if the client claims otherwise", async () => {
+  await test("2v2 forces four players and team scoring, and keeps the chosen CHOP rules (1.6.0)", async () => {
     const token = await tokenOf();
     const crafted = {
       variant: "teams",
@@ -220,10 +220,11 @@ async function main() {
     const config = (await roomOf(token)).config;
     assert.equal(config.variant, "teams");
     assert.equal(config.playerCount, 4);
-    assert.equal(config.chopObligatoire, false);
-    assert.equal(config.malusChopOuverture, 0);
-    assert.equal(config.malusChopJoueurOuvert, 0);
-    assert.equal(config.malusChopJoueurOuvertActif, false);
+    // 1.6.0 (owner: the modes apply to 2 contre 2 too): CHOP settings are no longer forced.
+    assert.equal(config.chopObligatoire, true);
+    assert.equal(config.malusChopOuverture, 200);
+    assert.equal(config.malusChopJoueurOuvert, 100);
+    assert.equal(config.malusChopJoueurOuvertActif, true);
     assert.equal(config.rsScorePerCard, 10);
     assert.equal(config.rjScorePerCard, 20);
     assert.equal(config.rsNonOpenedPenalty, 100);

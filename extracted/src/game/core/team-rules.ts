@@ -7,8 +7,8 @@ export function isTeamMode(config: GameConfig): boolean { return config.variant 
 export function normalizeVariantConfig(config: GameConfig): GameConfig {
   if(!isTeamMode(config))return config;
   if(config.playerCount!==4)throw new Error('Le mode 2 contre 2 exige quatre joueurs.');
-  return {...config,chopObligatoire:false,malusChopOuverture:0,malusChopJoueurOuvert:0,malusChopJoueurOuvertActif:false,
-    rsScorePerCard:10,rjScorePerCard:20,rsNonOpenedPenalty:100,rjNonOpenedPenalty:200};
+  // 1.6.0: the CHOP settings follow the chosen mode in 2 contre 2 too; team scoring stays fixed.
+  return {...config,rsScorePerCard:10,rjScorePerCard:20,rsNonOpenedPenalty:100,rjNonOpenedPenalty:200};
 }
 export function teamOf(player: Pick<Player,'seat'>): TeamId {
   return player.seat==='south'||player.seat==='north'?'team-1':'team-2';

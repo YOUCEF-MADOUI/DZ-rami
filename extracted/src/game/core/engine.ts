@@ -1,3 +1,4 @@
+import { enforceMode, initialSuite, viergeThreshold } from './variants';
 import { normalizeVariantConfig, isTeamMode, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
@@ -152,10 +153,10 @@ export function createInitialGameState(
   playerNames: string[],
   options: HumansOption = {},
 ): GameState {
-  config=normalizeVariantConfig(config);
+  config=enforceMode(normalizeVariantConfig(config));
   if(isTeamMode(config)&&playerNames.length!==4)throw new Error('Quatre noms requis en 2 contre 2.');
   const playerCount = config.playerCount;
-  const initialThreshold = INITIAL_THRESHOLDS[playerCount];
+  const initialThreshold = viergeThreshold(config);
 
   const seats = getSeatOrder(playerCount);
   const players: Player[] = playerNames.map((name, i) => ({
@@ -184,7 +185,7 @@ export function createInitialGameState(
     firstPlayerIndex: 0,
     turnState: null,
     lastOpeningTotal: undefined,
-    suite: initialThreshold,
+    suite: initialSuite(config),
     suiteLocked: false,
     initialThreshold,
     lastDiscardFaceDown: false,
@@ -240,7 +241,7 @@ function startNewRoundImpl(state: GameState): GameState {
     usedInitialThreshold: false,
   }));
 
-  const initialThreshold = INITIAL_THRESHOLDS[state.config.playerCount];
+  const initialThreshold = viergeThreshold(state.config);
 
   return {
     ...state,
@@ -257,7 +258,7 @@ function startNewRoundImpl(state: GameState): GameState {
     // drawCard is therefore unable to give them a forbidden 16th card.
     turnState: createTurnState(players[roundStarterIndex].id, true),
     lastOpeningTotal: undefined,
-    suite: initialThreshold,
+    suite: initialSuite(state.config),
     suiteLocked: false,
     initialThreshold,
     lastDiscardFaceDown: false,
@@ -915,7 +916,8 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
   // SUITE keeps evolving after EVERY successful opening:
   //   SUITE = valeur totale de la dernière ouverture réussie + 1.
   // Before the first opening it simply equals the initial threshold.
-  const changesSuite=isOpening&&!openingRequirements(state,currentPlayer.id).waived;
+  // 1.6.0: a SUITE that starts at 0 stays 0 for the whole round.
+  const changesSuite=isOpening&&!openingRequirements(state,currentPlayer.id).waived&&initialSuite(state.config)!==0;
   const updatedSuite = changesSuite ? openingTotal + 1 : state.suite;
 
   const updatedPlayers = state.players.map(player =>
