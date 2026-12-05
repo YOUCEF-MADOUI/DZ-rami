@@ -5,7 +5,7 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: 8e1049d, the last 1.6.0 rule change (modes, SUITE/VIERGE, rami
+ * Base: a16f402, the 1.6.0 review fixes, last rule change (modes, SUITE/VIERGE, rami
  * direct, dernière carte, late reports, seats, all-ready rounds, absent
  * decision). The 1.6.0 rule changes were listed for the owner; any later
  * change must be deliberate and move this base again.
@@ -16,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "8e1049d";
+const base = process.argv[2] || "a16f402";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
