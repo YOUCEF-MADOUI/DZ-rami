@@ -42,6 +42,7 @@ const RTC_PER_MINUTE = 120;
 const MAX_RTC_BYTES = 8192;
 /** 1.7.0: social commands per session per minute, and invitations per minute. */
 const SOCIAL_PER_MINUTE = 40;
+const SOCIAL_READS_PER_MINUTE = 30;
 const INVITES_PER_MINUTE = 10;
 const SOCIAL_COMMANDS = new Set([
   "social",
@@ -102,7 +103,10 @@ export class OnlineHub {
       sockets.set(profile.id, list);
       const room = this.service.roomOf(token);
       const state: PresenceState =
-        room?.seated ? (room.started ? "game" : "lobby") : this.activity.get(token) === "solo" ? "solo" : "online";
+        room?.seated ? (room.started ? "game" : "lobby")
+        // Review 1.7.0: a same-device game counts as a game (not invitable: accepting would lose it).
+        : this.activity.get(token) === "local" ? "game"
+        : this.activity.get(token) === "solo" ? "solo" : "online";
       const known = states.get(profile.id);
       if (!known || rank[state] > rank[known]) states.set(profile.id, state);
     }
@@ -110,9 +114,9 @@ export class OnlineHub {
   }
 
   /** Sends each event to the receiver's open connections, or as a notification. */
-  private deliver(events: SocialEvent[]) {
+  private deliver(events: SocialEvent[], known?: Map<string, HubSocket[]>) {
     if (!events.length) return;
-    const { sockets } = this.presence();
+    const sockets = known ?? this.presence().sockets;
     for (const event of events) {
       const open = sockets.get(event.to) ?? [];
       const notice: SocialNotice = {
@@ -129,19 +133,21 @@ export class OnlineHub {
   }
 
   /** 1.7.0 social commands: answered with the caller's social view in `data`. */
-  private socialCommand(token: string, body: Record<string, unknown>): unknown {
+  private socialCommand(token: string, body: Record<string, unknown>, ip?: string): unknown {
     const social = this.options.social;
     if (!social) throw new OnlineError("Fonction indisponible.", 503);
     const command = body.command as string;
-    if (command !== "social") this.service.rate(`social:${token}`, SOCIAL_PER_MINUTE);
+    // Review 1.7.0: the read is limited too (the client polls every 10 s).
+    if (command === "social") this.service.rate(`social-read:${token}`, SOCIAL_READS_PER_MINUTE);
+    else this.service.rate(`social:${token}`, SOCIAL_PER_MINUTE);
     const identity = this.service.identityOf(token);
-    const { states } = this.presence();
+    const { sockets: presentSockets, states } = this.presence();
     const presence = (id: string): PresenceState => states.get(id) ?? "offline";
     let events: SocialEvent[] = [];
     let extra: Record<string, unknown> = {};
     switch (command) {
       case "setPseudo":
-        social.claimPseudo(identity, body.pseudo);
+        social.claimPseudo(identity, body.pseudo, ip ?? `session:${token}`);
         break;
       case "setAcceptsInvites":
         social.setAcceptsInvites(identity, body.on);
@@ -176,7 +182,7 @@ export class OnlineHub {
         break;
     }
     social.seen(identity);
-    this.deliver(events);
+    this.deliver(events, presentSockets);
     return { ...social.view(identity, presence, states.keys()), ...extra };
   }
 
@@ -259,7 +265,7 @@ export class OnlineHub {
         if (ACTIVITIES.includes(body.activity as Activity)) this.activity.set(token, body.activity as Activity);
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else if (typeof body.command === "string" && SOCIAL_COMMANDS.has(body.command)) {
-        const data = this.socialCommand(token, body);
+        const data = this.socialCommand(token, body, socket.ip);
         socket.lastSerial = this.service.serial;
         this.send(socket, { t: "res", id, ok: true, snapshot: this.service.snapshot(token), message: "", data });
         return;

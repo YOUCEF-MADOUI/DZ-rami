@@ -255,4 +255,42 @@ describe("social hub (1.7.0)", () => {
     expect(r.ok).toBe(false);
     expect((r as { code: string }).code).toBe("no_pseudo");
   });
+
+  it("review: a same-device game is shown in game and not invitable", () => {
+    const a = player("Amine");
+    const b = player("Sofiane");
+    req(b, { command: "heartbeat", activity: "local" });
+    table(a);
+    expect(view(a).online.find((e) => e.pseudo === "Sofiane")).toMatchObject({ state: "game", invitable: false });
+  });
+
+  it("review: the social read command is rate limited", () => {
+    const a = player("Amine");
+    let refused = 0;
+    for (let i = 0; i < 40; i++) if (!req(a, { command: "social" }).ok) refused++;
+    expect(refused).toBeGreaterThan(0);
+    time += 61_000;
+    expect(req(a, { command: "social" }).ok).toBe(true);
+  });
+
+  it("review: new profiles are capped per address and per day", () => {
+    const made: boolean[] = [];
+    for (let i = 0; i < 8; i++) {
+      const s = new FakeSocket();
+      s.ip = "203.0.113.7";
+      sockets.push(s);
+      hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, identity: `squat-${i}`.padEnd(24, "x") }));
+      made.push(req(s, { command: "setPseudo", pseudo: `Squat${i}` }).ok);
+    }
+    expect(made.filter(Boolean)).toHaveLength(5);
+    // Renaming an existing profile is not a creation.
+    const first = sockets.find((s) => s.ip === "203.0.113.7")!;
+    expect(req(first, { command: "setPseudo", pseudo: "Renamed" }).ok).toBe(true);
+    time += 86_400_000;
+    const s = new FakeSocket();
+    s.ip = "203.0.113.7";
+    sockets.push(s);
+    hub.message(s, JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, identity: "squat-next".padEnd(24, "x") }));
+    expect(req(s, { command: "setPseudo", pseudo: "Lendemain" }).ok).toBe(true);
+  });
 });

@@ -144,4 +144,17 @@ describe('profiles and pseudo (1.7.0)', () => {
     expect(social.profileOf(B)!.friends).toEqual([]);
     expect(social.claimPseudo(C, 'Amine').pseudo).toBe('Amine');
   });
+
+  it("review: web push endpoints must be a real push service", () => {
+    const keys = { p256dh: "B".repeat(87), auth: "A".repeat(22) };
+    const svc = new SocialService(new MemoryProfileKv(), () => 0, () => "px");
+    svc.claimPseudo("identity-push-check-xxxx", "Pousse");
+    expect(() => svc.registerPush("identity-push-check-xxxx", "web", { endpoint: "https://victim.example/hook/123456", keys })).toThrow();
+    for (const endpoint of [
+      "https://fcm.googleapis.com/fcm/send/abc123",
+      "https://updates.push.services.mozilla.com/wpush/v2/abc",
+      "https://wns2-par02p.notify.windows.com/w/?token=abc",
+      "https://web.push.apple.com/QGabc",
+    ]) expect(() => svc.registerPush("identity-push-check-xxxx", "web", { endpoint, keys })).not.toThrow();
+  });
 });

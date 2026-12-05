@@ -90,4 +90,14 @@ describe('opening at the discard (1.7.0)', () => {
     expect(after.players[0].status).toBe('opened');
     expect(after.players[0].hand.some(c => c.isJoker)).toBe(true);
   });
+
+  it('review: online against robots only, an insufficient opening is refused (no one would report it)', () => {
+    const base = playingState({ playerCount: 2, ...OPEN51, lenientOpening: true }, [hand(), [card('4', 'spades', 'x4')]]);
+    const vsRobot = { ...base, players: base.players.map((p, i) => (i === 1 ? { ...p, isAI: true } : p)) };
+    const state = lay(vsRobot, [TIERCE]);
+    expect(discard(state, '2s')).toBe(state);
+    // A sufficient opening still opens.
+    const ok = discard(lay(vsRobot, [TIERCE, CARRE]), '2s');
+    expect(ok.players[0].status).toBe('opened');
+  });
 });

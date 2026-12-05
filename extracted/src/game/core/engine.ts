@@ -317,11 +317,14 @@ export function validateOpening(
 /**
  * 1.7.0: in multiplayer (lenientOpening) a draft of valid combinations opens even
  * below the SUITE, the VIERGE or without a natural tierce; the other players must
- * report the fault. Solo keeps the refusal.
+ * report the fault. Solo, and a table where every other seat is a robot, keep the refusal.
  */
 function acceptsOpening(state: GameState, combinations: Combination[], validation: ReturnType<typeof validateFirstPose>): boolean {
   if (validation.valid) return true;
-  return Boolean(state.config.lenientOpening) && combinations.length > 0 &&
+  // Review 1.7.0: only when another human can report it (robots never report).
+  const current = state.players[state.currentPlayerIndex];
+  const anotherHuman = state.players.some(player => player.id !== current?.id && !player.isAI);
+  return Boolean(state.config.lenientOpening) && anotherHuman && combinations.length > 0 &&
     combinations.every(combo => validateCombination(combo).valid);
 }
 

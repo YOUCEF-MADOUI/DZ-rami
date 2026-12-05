@@ -73,6 +73,20 @@ const DAY = 86_400_000;
 const FORGET_AFTER = 180 * DAY;
 const MAX_FRIENDS = 200;
 const MAX_PENDING = 50;
+/** Review 1.7.0: new profiles per address per day, and for the whole server. */
+const NEW_PROFILES_PER_SOURCE = 5;
+const NEW_PROFILES_PER_DAY = 2000;
+
+/** Review 1.7.0: the Worker only POSTs to real browser push services. */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /(^|\.)push\.apple\.com$/];
+function isPushService(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.port && PUSH_HOSTS.some((host) => host.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
 const REQUESTS_PER_DAY = 20;
 const PREFIX = "profile:";
 const INVITE_MS = 5 * 60_000;
@@ -186,7 +200,10 @@ export class SocialService {
     return this.profileOf(identity) ?? fail("Choisis d'abord un pseudo.", 403, "no_pseudo");
   }
 
-  claimPseudo(identity: string | undefined, value: unknown): Profile {
+  /** Review 1.7.0: profile creations of the day, per source and in total (memory only). */
+  private created = { day: -1, total: 0, bySource: new Map<string, number>() };
+
+  claimPseudo(identity: string | undefined, value: unknown, source?: string): Profile {
     if (!identity) fail("Appareil non reconnu : recharge le jeu.", 400);
     const pseudo = validPseudo(value);
     const key = normalizePseudo(pseudo);
@@ -201,6 +218,13 @@ export class SocialService {
       this.write(mine);
       return mine;
     }
+    const day = Math.floor(this.now() / DAY);
+    if (this.created.day !== day) this.created = { day, total: 0, bySource: new Map() };
+    const fromSource = source ? this.created.bySource.get(source) ?? 0 : 0;
+    if (fromSource >= NEW_PROFILES_PER_SOURCE || this.created.total >= NEW_PROFILES_PER_DAY)
+      fail("Trop de nouveaux profils aujourd'hui. Réessaie demain.", 429);
+    if (source) this.created.bySource.set(source, fromSource + 1);
+    this.created.total++;
     let id = this.newId();
     while (this.profiles.has(id)) id = this.newId();
     const profile: Profile = {
@@ -412,6 +436,7 @@ export class SocialService {
       const sub = value as WebSubscription | undefined;
       const ok =
         !!sub && typeof sub.endpoint === "string" && /^https:\/\/[^\s]{8,1000}$/.test(sub.endpoint) &&
+        isPushService(sub.endpoint) &&
         typeof sub.keys?.p256dh === "string" && sub.keys.p256dh.length <= 200 &&
         typeof sub.keys?.auth === "string" && sub.keys.auth.length <= 100;
       if (!ok) fail("Abonnement invalide.");
