@@ -55,6 +55,7 @@ import FittedTable from "../FittedTable";
 import BasePile from "../BasePile";
 import ScoreBoard from "../ScoreBoard";
 import { DERNIERE_CARTE_REASON } from "@/game/core/variants";
+import { discardButtonLabel, showRjButton } from "@/game/ui/discard-buttons";
 /** Same label the local screen shows for a chosen Joker slot. */
 function jokerPlacementLabel(placement: JokerPlacement): string {
   return `${placement.represents.rank}${SUIT_SYMBOLS[placement.represents.suit]}`;
@@ -778,7 +779,13 @@ export default function OnlineGameScreen({
                     📦 Rentrer le carré dans la base
                   </button>
                 )}
-                {selection.length === 1 && selection[0].isJoker && (
+                {selection.length === 1 &&
+                  showRjButton({
+                    opened: viewer.status === "opened",
+                    hasDraft: game.myDraft.length > 0,
+                    handCount: game.localHand.length,
+                    selectedIsJoker: selection[0].isJoker,
+                  }) && (
                   <button
                     onClick={() => discardCard(selection[0].id, false)}
                     className="btn-danger text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800"
@@ -936,7 +943,12 @@ export default function OnlineGameScreen({
                 disabled={selection.length !== 1}
                 className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                🗑️ Défausser
+                {selection.length === 1
+                  ? discardButtonLabel({
+                      handCount: game.localHand.length,
+                      selectedIsJoker: selection[0].isJoker,
+                    })
+                  : "🗑️ Défausser"}
               </button>
             )}
           </div>

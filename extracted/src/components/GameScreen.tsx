@@ -37,6 +37,7 @@ import { primaryAction } from '@/game/ui/primary-action';
 import TableZoom, { TableZoomToggle } from './TableZoom';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
+import { discardButtonLabel, showRjButton } from '@/game/ui/discard-buttons';
 
 interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; }
 
@@ -749,7 +750,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
               {[...gameState.tableCombinations,...draftHumanCombos].filter(combo => selCards.length > 0 && canPlayerRecoverJoker(gameState,hp.id,combo) && canRecoverJoker(combo, selCards)).map(combo => <button key={`recover-${combo.id}`} onClick={() => actions.recoverJokerAction(combo.id, selectedCards)} className="btn-primary px-3 py-1.5">Récupérer le Joker</button>)}
               {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.takeBack} className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Reprendre</button>}
               {returnableCarreIds.length > 0 && <button onClick={() => actions.returnCarre(returnableCarreIds[0])} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">📦 Rentrer le carré dans la base</button>}
-              {selectedCards.length === 1 && hp.hand.find(c => c.id === selectedCards[0])?.isJoker && <button onClick={() => actions.discardCard(selectedCards[0], false)} className="btn-danger text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">🃏 RJ</button>}
+              {selectedCards.length === 1 && showRjButton({ opened: hp.status === 'opened', hasDraft: draftHumanCombos.length > 0, handCount: hp.hand.length, selectedIsJoker: !!hp.hand.find(c => c.id === selectedCards[0])?.isJoker }) && <button onClick={() => actions.discardCard(selectedCards[0], false)} className="btn-danger text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">🃏 RJ</button>}
               {selectedCards.length >= MIN_LOCK_SIZE && <button onClick={lockSelection} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">🔒 Verrouiller la sélection ({selectedCards.length})</button>}
               {selectedCards.length > 0 && <button onClick={actions.clearSelection} className="btn-secondary text-xs px-2 py-1.5 flex-shrink-0">✕</button>}
             </>)}
@@ -789,7 +790,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
                 onClick={handleDiscard}
                 disabled={selectedCards.length !== 1}
                 className="btn-danger min-h-10 text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed">
-                🗑️ Défausser
+                {selectedCards.length === 1
+                  ? discardButtonLabel({ handCount: hp.hand.length, selectedIsJoker: !!hp.hand.find(c => c.id === selectedCards[0])?.isJoker })
+                  : '🗑️ Défausser'}
               </button>
             )}
           </div>
