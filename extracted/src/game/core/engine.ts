@@ -369,6 +369,18 @@ function drawCardImpl(state: GameState): GameState {
 
 // ---- CHOP ----
 
+/**
+ * 1.6.0 rami direct: ending this turn with an opening is refused while cards
+ * would stay in hand (the player takes them back with "Annuler").
+ */
+export function ramiDirectBlocks(state: GameState, cardId: string): boolean {
+  if (!state.config.ramiDirect || state.phase !== 'playing' || state.turnState?.phase !== 'playing') return false;
+  const player = state.players[state.currentPlayerIndex];
+  const discardCard = player?.hand.find(handCard => handCard.id === cardId);
+  if (!player || !discardCard || player.hand.length <= 1) return false;
+  return validateTurnEnd(state, player, discardCard).isOpening;
+}
+
 export function canChop(state: GameState): boolean {
   if (
     state.phase !== 'playing' ||
@@ -377,6 +389,8 @@ export function canChop(state: GameState): boolean {
     state.turnState.playerId !== state.players[state.currentPlayerIndex]?.id
   ) return false;
   if (state.turnState.chopRejectedThisTurn || state.discardPile.length === 0) return false;
+  // 1.6.0 dernière carte: with a single card left, no CHOP of the previous discard.
+  if (state.config.derniereCarte && state.players[state.currentPlayerIndex].hand.length === 1) return false;
   return true;
 }
 
@@ -392,7 +406,7 @@ function chopCardImpl(state: GameState): GameState {
   );
 
   const prevPlayerIndex = getPreviousSeatIndex(state, state.currentPlayerIndex);
-  const malus = isTeamMode(state.config)?0:currentPlayer.status === 'not_opened'
+  const malus = currentPlayer.status === 'not_opened'
     ? state.config.malusChopOuverture
     : (state.config.malusChopJoueurOuvertActif ? state.config.malusChopJoueurOuvert : 0);
   const chopFaultId = malus > 0
@@ -598,7 +612,7 @@ function confirmOpeningImpl(state: GameState): GameState {
   const turn = state.turnState;
   const player = state.players[state.currentPlayerIndex];
   if (state.phase !== 'playing' || !turn || turn.phase !== 'playing' || turn.playerId !== player.id || player.status === 'opened') return state;
-  if (!isTeamMode(state.config) && state.config.chopObligatoire && turn.drawSource === 'deck' && turn.chopWasAvailableAtTurnStart) return state;
+  if (state.config.chopObligatoire && turn.drawSource === 'deck' && turn.chopWasAvailableAtTurnStart) return state;
   const requirements=openingRequirements(state,player.id);
   if(!turn.temporaryCombinations.length)return state;
   const validation = validateOpening(state, player.id, turn.temporaryCombinations);
@@ -860,9 +874,10 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
   if (!currentPlayer || turn.playerId !== currentPlayer.id) return state;
   const card = currentPlayer.hand.find(handCard => handCard.id === cardId);
   if (!card) return state;
+  if (ramiDirectBlocks(state, cardId)) return state;
 
   const ownPlaced = getPlayerTurnCombinations(state, currentPlayer.id);
-  const mustChopToOpen = !isTeamMode(state.config) && state.config.chopObligatoire &&
+  const mustChopToOpen = state.config.chopObligatoire &&
     currentPlayer.status === 'not_opened' &&
     turn.drawSource === 'deck' &&
     turn.chopWasAvailableAtTurnStart;
