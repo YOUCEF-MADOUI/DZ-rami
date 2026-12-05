@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { GameConfig, DEFAULT_CONFIG } from '@/game/core/types';
 import { loadGameConfig, saveGameConfig } from '@/game/core/config-storage';
 import { loadSoloSession, saveSoloSession, clearSoloSession, SoloSession } from '@/game/core/solo-storage';
@@ -14,7 +14,8 @@ import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
 import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
-import { getAppTally, useAdTallyFlushing, useAppAdblockProbe } from '@/game/ads/app-tally';
+import { getAppTally, getGameTally, useAdTallyFlushing, useAppAdblockProbe } from '@/game/ads/app-tally';
+import { startCounts } from '@/game/stats/game-ledger';
 import AdBanner from '@/components/ads/AdBanner';
 import UpdateGate from '@/components/UpdateGate';
 import ShareScreen from '@/components/ShareScreen';
@@ -60,7 +61,15 @@ function App() {
   const [teamMode,setTeamMode]=useState(false);
   const [solo,setSolo]=useState(false);
   const [saveError,setSaveError]=useState('');
+  /** 1.7.0 stats: rounds of the current solo game already counted. */
+  const countedRounds=useRef(0);
   const persistSolo=useCallback((session:SoloSession)=>{
+    const st=session.state;
+    if((st.phase==='round_end'||st.phase==='game_end')&&st.roundResults.length>countedRounds.current){
+      countedRounds.current=st.roundResults.length;
+      const winner=st.roundResults.at(-1)?.winnerId;
+      if(winner)getGameTally().add({[`round:${st.config.aiDifficulty}:${winner===st.players[0]?.id?'human':'bot'}`]:1});
+    }
     let ok=false;
     try{ok=saveSoloSession(window.localStorage,session);}catch{}
     setSavedSession(session.state.phase==='game_end'?null:session);
@@ -127,6 +136,8 @@ function App() {
     if(savedSession && !window.confirm('Commencer une nouvelle partie remplacera la sauvegarde solo. Continuer ?'))return false;
     adBreak(() => {
       setResumeSession(null);setSolo(true);setTeamMode(teams);
+      countedRounds.current=0;
+      getGameTally().add(startCounts('solo',{...rules,variant:teams?'teams':'classic'}));
       try{clearSoloSession(window.localStorage);}catch{}
       setSavedSession(null);
       const names = ['Vous'];
@@ -145,6 +156,7 @@ function App() {
   const handleStartMulti = (playerCount: 2 | 3 | 4 | 5, names: string[], rules: GameConfig = config) => {
     adBreak(() => {
       setResumeSession(null);setSolo(false);setTeamMode(false);
+      getGameTally().add(startCounts('local',rules));
       setPlayerNames(names);
       setConfig({ ...rules, playerCount });
       setGameKey(k => k + 1);
@@ -199,7 +211,7 @@ function App() {
           draft={menuDraft}
           onDraftChange={setMenuDraft}
           onOnline={()=>whenOnline(()=>setScreen('online'))}
-          onResume={savedSession?()=>whenOnline(()=>{setResumeSession(savedSession);setPlayerNames(savedSession.state.players.map(p=>p.name));setSolo(true);setGameKey(k=>k+1);setScreen('game');}):undefined}
+          onResume={savedSession?()=>whenOnline(()=>{countedRounds.current=savedSession.state.roundResults.length;setResumeSession(savedSession);setPlayerNames(savedSession.state.players.map(p=>p.name));setSolo(true);setGameKey(k=>k+1);setScreen('game');}):undefined}
           onStartSolo={(playerCount, teams) => requestStart({ kind: 'solo', playerCount, teams: Boolean(teams) })}
           onStartMulti={(playerCount, names) => requestStart({ kind: 'multi', playerCount, names })}
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}

@@ -5,6 +5,7 @@
  */
 import { OnlineError } from "./errors";
 import { parseAdReport, type AdLedger } from "./ad-ledger";
+import { parseGameCounts, type GameCounts } from "../stats/game-ledger";
 import { TOKEN_PATTERN } from "./protocol";
 import type { OnlineService } from "./server";
 import type { Profile, SocialEvent, SocialService } from "./social";
@@ -74,6 +75,10 @@ export class OnlineHub {
       social?: SocialService;
       /** 1.7.0: notification for a player with no open connection (Durable Object sender). */
       notify?: (profile: Profile, event: SocialEvent) => void;
+      /** 1.7.0 stats: players connected after each new connection. */
+      onOnline?: (count: number) => void;
+      /** 1.7.0 stats: game counters sent by the apps (solo, same device). */
+      games?: (counts: GameCounts) => void;
     } = {},
   ) {}
 
@@ -177,6 +182,7 @@ export class OnlineHub {
 
   /** Last ad batch recorded per session: a resent batch (lost reply) counts once. */
   private adBatches = new Map<string, string>();
+  private tallyBatches = new Map<string, string>();
 
   private send(socket: HubSocket, message: ServerMessage) {
     try {
@@ -235,6 +241,7 @@ export class OnlineHub {
       socket.token = session.token;
       socket.lastSerial = snapshot.serial;
       this.send(socket, { t: "welcome", token: session.token, snapshot });
+      this.options.onOnline?.(this.online());
     } catch (error) {
       // Rate limit or full server: the client shows "Serveur saturé".
       socket.close(CLOSE_SATURATED, error instanceof OnlineError ? error.message : "Serveur indisponible.");
@@ -270,6 +277,21 @@ export class OnlineHub {
           const target = this.service.seatOf(other.token);
           if (target && target.roomId === seat.roomId && target.playerId === to)
             this.send(other, { t: "rtc", from: seat.playerId, data: body.data ?? null });
+        }
+        reply = { snapshot: this.service.snapshot(token), message: "" };
+      } else if (body.command === "tally") {
+        // 1.7.0 game counters: outside the rules, never changes the serial.
+        this.service.rate(`tally:${token}`, 2);
+        this.service.rate("tally-global", this.options.adsPerMinute ?? ADS_PER_MINUTE);
+        const counts = parseGameCounts(body.counts);
+        if (!counts) throw new OnlineError("Rapport invalide.", 400);
+        const replay = typeof body.batch === "string" && this.tallyBatches.get(token) === body.batch;
+        if (!replay) {
+          this.options.games?.(counts);
+          if (typeof body.batch === "string") {
+            if (this.tallyBatches.size > 10000) this.tallyBatches.clear();
+            this.tallyBatches.set(token, body.batch);
+          }
         }
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else if (body.command === "ads") {

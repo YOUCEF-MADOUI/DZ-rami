@@ -39,6 +39,7 @@ import { projectPlayerView, projectSpectatorView } from "../core/public-view";
 import { drawVisualEvent } from "../../components/presentation/table-motion";
 import { assertDeckIntegrity } from "../core/deck-integrity";
 import type { OnlineSnapshot, RoomSummary, RoomView } from "./protocol";
+import { startCounts } from "../stats/game-ledger";
 /** A member counts as present if the server saw it this recently. */
 const PRESENCE_MS = 15000;
 /** A never-started table with nobody connected is abandoned after this delay. */
@@ -231,6 +232,19 @@ export interface ServiceHooks {
   pseudoOf?: (identity: string | undefined) => string | undefined;
   /** An accepted invitation lets this device sit at this table without its password. */
   invited?: (identity: string | undefined, roomId: string) => boolean;
+  /** 1.7.0 stats: an online game started / a round with robots ended. */
+  onGame?: (counts: Record<string, number>) => void;
+}
+
+/** 1.7.0 stats: round won by a human or a robot (tables with robots only). */
+function roundCounts(room: Room, after: GameState): Record<string, number> | null {
+  const bots = room.members.filter((m) => m.bot);
+  if (!bots.length) return null;
+  const winnerId = after.roundResults.at(-1)?.winnerId;
+  if (!winnerId) return null;
+  const winner = room.members.find((m) => `player-${m.slot}` === winnerId);
+  const difficulty = winner?.bot?.difficulty ?? bots[0].bot!.difficulty;
+  return { [`round:${difficulty}:${winner?.bot ? "bot" : "human"}`]: 1 };
 }
 
 export class OnlineService {
@@ -403,6 +417,12 @@ export class OnlineService {
       started: !!room.state,
       players: room.members.filter((m) => !m.left && !isBot(m)).map((m) => `player-${m.slot}`),
     };
+  }
+  /** 1.7.0 stats: counts a round that just ended. */
+  private countRound(room: Room, before: GameState, after: GameState) {
+    if (before.phase === after.phase || (after.phase !== "round_end" && after.phase !== "game_end")) return;
+    const counts = roundCounts(room, after);
+    if (counts) this.hooks.onGame?.(counts);
   }
   /** 1.7.0: device identity behind a session (never sent to other players). */
   identityOf(token: string): string | undefined {
@@ -813,6 +833,7 @@ export class OnlineService {
         }
         this.markTurn(room, state, updated);
         markRoundEnd(room, state, updated, this.now());
+        this.countRound(room, state, updated);
         room.state = updated;
         room.revision++;
         room.updated = this.now();
@@ -1238,6 +1259,7 @@ export class OnlineService {
         state = engine.startNewRound(state);
         assertDeckIntegrity(state);
         r.state = state;
+        this.hooks.onGame?.(startCounts("online", r.config));
         r.config = state.config;
         r.turnSince = this.now();
       } else if (cmd === "action") {
@@ -1381,6 +1403,7 @@ export class OnlineService {
           if (r.absentVotes) delete r.absentVotes[viewerId];
         }
         markRoundEnd(r, state!, updated, this.now());
+        this.countRound(r, state!, updated);
         r.state = updated;
       } else fail("Commande inconnue.");
     }

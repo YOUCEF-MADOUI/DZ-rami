@@ -3,7 +3,8 @@ import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
-import { isDevice, playerStats, recordVisit } from "../../src/game/stats/visits";
+import { isDevice, playerStats, recordOnline, recordVisit } from "../../src/game/stats/visits";
+import { addGameCounts, gameStats, mergeCounts, type GameCounts } from "../../src/game/stats/game-ledger";
 import { SocialService } from "../../src/game/online/social";
 import { randomHex } from "../../src/game/online/platform";
 import { createPushSender, vapidFromEnv } from "../../src/game/online/push/sender";
@@ -42,10 +43,13 @@ export class RamiServer extends DurableObject<Env> {
       this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now(), {
         pseudoOf: (identity) => this.social.pseudoOf(identity),
         invited: (identity, roomId) => this.social.invited(identity, roomId),
+        onGame: (counts) => this.addGames(counts),
       });
       this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {
         afterCommand: () => void this.scheduleBots().catch((error) => console.error("alarm scheduling failed", error)),
         social: this.social,
+        games: (counts) => this.addGames(counts),
+        onOnline: (count) => recordOnline(this.ctx.storage.kv, count, Date.now()),
         notify: (profile, event) => {
           // Best effort, after the reply: the object stays alive until it is sent.
           ctx.waitUntil(this.push(profile, event));
@@ -87,8 +91,38 @@ export class RamiServer extends DurableObject<Env> {
     }
   }
 
+  /** 1.7.0: game counters, buffered and written at most once a minute (like the ads). */
+  private gamesPending: GameCounts = {};
+  private gamesWrittenAt = 0;
+  private addGames(counts: GameCounts) {
+    this.gamesPending = mergeCounts(this.gamesPending, counts);
+    if (Date.now() - this.gamesWrittenAt < 60_000) return;
+    addGameCounts(this.ctx.storage.kv, this.gamesPending, Date.now());
+    this.gamesPending = {};
+    this.gamesWrittenAt = Date.now();
+  }
+
+  /** 1.7.0: APK downloads on GitHub (public API, read at most once an hour). */
+  private async githubDownloads(): Promise<number | null> {
+    const cached = this.ctx.storage.kv.get("gh-downloads") as { at: number; count: number } | undefined;
+    if (cached && Date.now() - cached.at < 3_600_000) return cached.count;
+    try {
+      const res = await fetch("https://api.github.com/repos/YOUCEF-MADOUI/DZ-rami/releases?per_page=100", {
+        headers: { "User-Agent": "dz-rami-stats", Accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) throw new Error(`GitHub ${res.status}`);
+      const releases = (await res.json()) as { assets?: { name?: string; download_count?: number }[] }[];
+      let count = 0;
+      for (const release of releases) for (const asset of release.assets ?? []) if (asset.name?.endsWith(".apk")) count += asset.download_count ?? 0;
+      this.ctx.storage.kv.put("gh-downloads", { at: Date.now(), count });
+      return count;
+    } catch {
+      return cached?.count ?? null;
+    }
+  }
+
   /** Last 90 days of the ad counter, newest first (buffered counts included). */
-  private stats(): Response {
+  private async stats(): Promise<Response> {
     const days: ({ date: string } & AdDay)[] = [];
     for (let i = 0; i < 90; i++) {
       const date = utcDay(Date.now() - i * 86_400_000);
@@ -98,7 +132,9 @@ export class RamiServer extends DurableObject<Env> {
       if (day) days.push({ date, ...day });
     }
     const players = playerStats(this.ctx.storage.kv, Date.now(), this.hub.online());
-    return Response.json({ days, players }, { headers: { "Cache-Control": "no-store" } });
+    const games = gameStats(this.ctx.storage.kv, Date.now(), this.gamesPending);
+    const downloads = await this.githubDownloads();
+    return Response.json({ days, players, games, downloads }, { headers: { "Cache-Control": "no-store" } });
   }
 
   /**
@@ -128,15 +164,17 @@ export class RamiServer extends DurableObject<Env> {
     } catch {
       return Response.json({ error: "Trop de demandes." }, { status: 429, headers });
     }
-    let device: unknown;
+    let device: unknown, platform: unknown;
     try {
-      device = ((await request.json()) as { device?: unknown } | null)?.device;
+      const body = (await request.json()) as { device?: unknown; platform?: unknown } | null;
+      device = body?.device;
+      platform = body?.platform;
     } catch {
       device = undefined;
     }
     if (!isDevice(device)) return Response.json({ error: "Appareil invalide." }, { status: 400, headers });
     const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
-    recordVisit(this.ctx.storage.kv, device, typeof country === "string" ? country : "XX", Date.now());
+    recordVisit(this.ctx.storage.kv, device, typeof country === "string" ? country : "XX", Date.now(), platform === "android" ? "android" : "web");
     return Response.json({ ok: true }, { headers });
   }
 
@@ -215,7 +253,7 @@ export class RamiServer extends DurableObject<Env> {
       } catch {
         return Response.json({ error: "Trop de demandes." }, { status: 429, headers: { "Cache-Control": "no-store" } });
       }
-      return this.stats();
+      return await this.stats();
     }
     if (new URL(request.url).pathname === "/api/turn") return this.turn(request);
     if (new URL(request.url).pathname === "/api/hello") return this.hello(request);

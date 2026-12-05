@@ -4,6 +4,8 @@ import { apiBase } from '@/game/online/api-base';
 import { DEFAULT_ECPM, PAYBACK_TARGET, estimate, revenueOf, type AdDayRow, type Ecpm } from '@/game/ads/estimate';
 
 import type { PlayerStats } from '@/game/stats/visits';
+import type { GameStats } from '@/game/stats/game-ledger';
+import MoreStats from './MoreStats';
 
 const ECPM_KEY = 'dz-rami:ecpm';
 
@@ -73,6 +75,8 @@ function totals(days: AdDayRow[], within: number) {
 export default function StatsView() {
   const [days, setDays] = useState<AdDayRow[] | null>(null);
   const [players, setPlayers] = useState<PlayerStats | null>(null);
+  const [games, setGames] = useState<GameStats | null>(null);
+  const [downloads, setDownloads] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [ecpm, setEcpm] = useState<Ecpm>(DEFAULT_ECPM);
 
@@ -81,9 +85,11 @@ export default function StatsView() {
     setEcpm(loadEcpm());
     fetch(`${apiBase()}/api/stats`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((body: { days: AdDayRow[]; players?: PlayerStats }) => {
+      .then((body: { days: AdDayRow[]; players?: PlayerStats; games?: GameStats; downloads?: number | null }) => {
         setDays(body.days);
         setPlayers(body.players ?? null);
+        setGames(body.games ?? null);
+        setDownloads(body.downloads ?? null);
       })
       .catch(() => setError('Impossible de lire les statistiques. Vérifie ta connexion puis recharge la page.'));
   }, []);
@@ -136,6 +142,8 @@ export default function StatsView() {
             </div>
           </section>
         )}
+
+        {players?.apk && <MoreStats players={players} games={games} downloads={downloads} />}
 
         {e && week && month && (
           <section className="grid gap-3 sm:grid-cols-3">

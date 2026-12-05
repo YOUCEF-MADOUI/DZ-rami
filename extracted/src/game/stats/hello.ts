@@ -1,4 +1,6 @@
 import { apiBase } from "../online/api-base";
+import { isNativeApp } from "../native/platform";
+import { APP_VERSION } from "../app-version";
 
 const DEVICE_KEY = "dz-rami:device";
 const DAY_KEY = "dz-rami:hello-day";
@@ -26,7 +28,7 @@ export async function sendHello(fetchFn: typeof fetch = fetch, now = Date.now())
     const res = await fetchFn(`${apiBase()}/api/hello`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ device: deviceId() }),
+      body: JSON.stringify({ device: deviceId(), platform: isNativeApp() ? "android" : "web", version: APP_VERSION }),
     });
     if (res.ok) window.localStorage.setItem(DAY_KEY, day);
   } catch {

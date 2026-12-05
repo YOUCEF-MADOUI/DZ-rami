@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { getAppChannel } from '../online/app-channel';
 import { adPlatform } from './config';
 import { AdTally } from './tally';
+import { GameTally } from '../stats/game-tally';
 import { AdblockDetector, useAdblockProbe } from './adblock';
 
 let tally: AdTally | null = null;
@@ -21,13 +22,27 @@ export function getAppTally(): AdTally {
   return tally;
 }
 
+let games: GameTally | null = null;
+/** 1.7.0: the device's game counter (solo, same device), sent over the app channel. */
+export function getGameTally(): GameTally {
+  games ??= new GameTally(storage(), body => getAppChannel().request(body), () => Date.now());
+  return games;
+}
+
 /** Tries a send every minute (the tally keeps its 5-minute pace) and right away when the app goes to background. */
 export function useAdTallyFlushing(): void {
   useEffect(() => {
     const t = getAppTally();
-    const every = window.setInterval(() => void t.flush(), 60_000);
+    const g = getGameTally();
+    const every = window.setInterval(() => {
+      void t.flush();
+      void g.flush();
+    }, 60_000);
     const onHide = () => {
-      if (document.visibilityState === 'hidden') void t.flush(true);
+      if (document.visibilityState === 'hidden') {
+        void t.flush(true);
+        void g.flush(true);
+      }
     };
     document.addEventListener('visibilitychange', onHide);
     return () => {

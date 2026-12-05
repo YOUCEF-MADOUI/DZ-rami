@@ -80,6 +80,8 @@ describe('sendHello', () => {
     expect(init.method).toBe('POST');
     const device = JSON.parse(String(init.body)).device;
     expect(isDevice(device)).toBe(true);
+    // 1.7.0: the platform and version come along (APK installs).
+    expect(JSON.parse(String(init.body))).toMatchObject({ platform: 'web', version: '1.7.0' });
     await sendHello(fetchFn as unknown as typeof fetch, T0 + DAY);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String((fetchFn.mock.calls[1] as unknown as [string, RequestInit])[1].body)).device).toBe(device);
@@ -113,5 +115,38 @@ describe('StatsView players', () => {
     const rows = Array.from(section!.querySelectorAll('[data-country-month] tbody tr')).map(r => r.textContent ?? '');
     expect(rows[0]).toContain('Algérie');
     expect(rows[1]).toContain('France');
+    // Old servers send no 1.7.0 blocks: the page still works without them.
+    expect(host.querySelector('[data-apk-stats]')).toBeNull();
+  });
+
+  it('1.7.0: shows APK installs, downloads, peak, hours, retention, modes and robots', async () => {
+    const hours = new Array(24).fill(0);
+    hours[20] = 6;
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      days: [],
+      players: {
+        today: 3, week: 9, month: 21, online: 2, countries: { today: {}, month: {} },
+        apk: { installs: 42, active30: 30 }, peak: { today: 7, record: { n: 12, day: '2026-12-04' } }, hours, retention7: { cohort: 10, returned: 4 },
+      },
+      games: {
+        games: { solo: 50, online: 8, local: 2 },
+        modes: { blanc: 10, serre: 30, 'serre-chop': 10, custom: 10 },
+        variants: { classic: 45, teams: 15 },
+        rounds: { easy: { human: 9, bot: 1 }, normal: { human: 5, bot: 5 }, hard: { human: 1, bot: 3 } },
+      },
+      downloads: 120,
+    })));
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<StatsView />); await new Promise(r => setTimeout(r, 20)); });
+    const apk = host.querySelector('[data-apk-stats]')!.textContent!;
+    expect(apk).toContain('42');
+    expect(apk).toContain('120');
+    expect(host.querySelector('[data-peak-stats]')!.textContent).toContain('4 décembre 2026');
+    expect(host.querySelectorAll('[data-hours] > div')).toHaveLength(24);
+    expect(host.querySelector('[data-retention]')!.textContent).toContain('40 %');
+    expect(host.querySelector('[data-game-stats]')!.textContent).toContain('Rami serré30 · 50 %');
+    expect(host.querySelector('[data-robot-stats]')!.textContent).toContain('🤖 3 · 75 %');
   });
 });
