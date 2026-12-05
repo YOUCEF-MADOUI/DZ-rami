@@ -5,10 +5,12 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: a16f402, the 1.6.0 review fixes, last rule change (modes, SUITE/VIERGE, rami
- * direct, dernière carte, late reports, seats, all-ready rounds, absent
- * decision). The 1.6.0 rule changes were listed for the owner; any later
- * change must be deliberate and move this base again.
+ * Base: 4c46def, 1.7.0, last rule change: opening validated at the discard
+ * (no button), insufficient opening accepted in multiplayer and reportable on
+ * the opening turn only, playing on the table (add, recover a Joker) opens with
+ * the draft, Joker groups
+ * proposed for locking, online round counting (stats). Before: a16f402 (1.6.0).
+ * Any later change must be deliberate and move this base again.
  *
  *   npm run check:rules
  *   npm run check:rules -- <base>
@@ -16,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "a16f402";
+const base = process.argv[2] || "4c46def";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",

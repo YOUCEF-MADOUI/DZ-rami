@@ -148,6 +148,13 @@ demandé qu'au premier appui. Rien n'est enregistré.
 - Une table est supprimée quand tous ses joueurs humains sont partis depuis
   5 minutes.
 
+## Notifications (depuis la 1.7.0)
+
+Permission `POST_NOTIFICATIONS` (demandée seulement quand le joueur active les
+notifications dans « Amis et joueurs en ligne »). Elles ne marchent que si
+`android/app/google-services.json` est présent à la compilation ; sinon le
+bouton n'apparaît pas. Mise en place : `docs/online-multiplayer.md`.
+
 ## Modes de jeu et salle d'attente (depuis la 1.6.0)
 
 - Trois modes, en solo comme en ligne (2 contre 2 compris) : **Rami blanc**

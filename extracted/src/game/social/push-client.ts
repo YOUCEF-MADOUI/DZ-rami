@@ -14,7 +14,9 @@ export type PushSupport = "native" | "web" | "unsupported";
 
 export function pushSupport(): PushSupport {
   if (typeof window === "undefined") return "unsupported";
-  if (isNativeApp()) return "native";
+  // APK: only when built with Firebase (google-services.json). Without it the
+  // native plugin throws and the Capacitor bridge turns that into a crash.
+  if (isNativeApp()) return process.env.NEXT_PUBLIC_NATIVE_PUSH === "1" ? "native" : "unsupported";
   if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) return "web";
   return "unsupported";
 }

@@ -39,10 +39,15 @@ console.log(
 );
 
 rmSync(outDir, { recursive: true, force: true });
+// 1.7.0: notifications only when the APK is built with Firebase (the plugin crashes without it).
+const nativePush = existsSync(new URL("../android/app/google-services.json", import.meta.url));
+console.log(nativePush
+  ? "✔ google-services.json trouvé : notifications activées dans l'APK."
+  : "ℹ Pas de android/app/google-services.json : l'APK n'aura pas les notifications (voir docs/online-multiplayer.md).");
 const result = spawnSync("npx", ["next", "build"], {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, NEXT_PUBLIC_API_BASE: apiBase },
+  env: { ...process.env, NEXT_PUBLIC_API_BASE: apiBase, NEXT_PUBLIC_NATIVE_PUSH: nativePush ? "1" : "" },
   shell: process.platform === "win32",
 });
 if (result.status !== 0) process.exit(result.status ?? 1);

@@ -43,6 +43,8 @@
     <!-- Mode en ligne uniquement (le solo, le 2 contre 2 et le local sont hors-ligne). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 1.7.0: invitations and friend requests when the app is closed (Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Mise à jour obligatoire hors Google Play : ouvrir l'installateur Android. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Voix en ligne (1.4.0) : micro demandé au premier appui sur « Parler » uniquement. -->

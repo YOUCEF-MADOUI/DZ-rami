@@ -115,6 +115,49 @@ et sa réponse rafraîchit les indicateurs « connecté ».
 - Une table vide disparaît ; une salle d'attente sans personne de connecté
   disparaît après 90 s ; une partie expire après 24 h sans activité.
 
+## Joueurs, amis et invitations (depuis la 1.7.0)
+
+- **Pseudo** demandé au premier lancement : 3 à 20 caractères, unique (sans
+  tenir compte des majuscules ni des accents), ne commence pas par « robot ».
+  Modifiable dans Paramètres → Profil. Le pseudo remplace le nom saisi pour les
+  tables en ligne.
+- Écran **« Amis et joueurs en ligne »** (menu principal) : onglets Amis,
+  En ligne, Demandes. Une demande d'ami doit être acceptée ; deux demandes
+  croisées deviennent amis directement (20 demandes par jour au plus).
+- **Invitations** : il faut être assis à une table en salle d'attente avec une
+  place libre. Une invitation dure 5 minutes ; la même personne au plus une fois
+  toutes les 2 minutes, 10 invitations par minute. Un joueur en partie (🔴) n'est
+  pas invitable ; « Accepter les invitations » se coupe dans le profil. Accepter
+  ouvre la table, même privée, pendant 5 minutes.
+- Profils : une ligne par profil dans le stockage du Durable Object
+  (`profile:<id>`), identité gardée sous forme de hachage, profils inactifs
+  supprimés après 180 jours.
+
+### Notifications quand l'application est fermée (amis seulement)
+
+Sans clés, tout fonctionne sauf les notifications (le bouton n'apparaît pas).
+Gratuit : Web Push et Firebase Cloud Messaging ne coûtent rien.
+
+**Site (Web Push)** — une seule fois :
+
+1. `npm run push:keys` (dans `extracted`) : crée la paire VAPID, envoie la clé
+   privée directement à `wrangler secret put VAPID_PRIVATE_KEY` (elle ne
+   s'affiche pas) et écrit la clé publique dans `worker/wrangler.jsonc`.
+2. `npm run build && npm run worker:deploy`.
+
+**APK (Firebase Cloud Messaging)** — par le propriétaire :
+
+1. Créer un projet sur console.firebase.google.com (gratuit), ajouter une
+   application Android `dz.rami.app`, télécharger `google-services.json` et le
+   poser dans `android/app/`. Sans ce fichier, l'APK n'affiche pas le bouton de
+   notifications (le plugin ferait planter l'application).
+2. Paramètres du projet → Comptes de service → « Générer une nouvelle clé
+   privée » (fichier JSON). L'envoyer au Worker sans l'afficher :
+   `Get-Content chemin\vers\cle.json -Raw | npx wrangler secret put FCM_SERVICE_ACCOUNT`
+   (depuis `extracted/worker`), puis supprimer le fichier.
+3. Recompiler l'APK (`npm run android:sync -- --api-base …` affiche
+   « google-services.json trouvé »).
+
 ## Quotas et saturation
 
 Le Durable Object écrit une ligne par entrée modifiée (table, session,
