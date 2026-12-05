@@ -1,5 +1,6 @@
 /** WebSocket messages between the app and the online server. Client-safe. */
 import type { OnlineSnapshot } from "./protocol";
+import type { SocialNotice } from "./social-types";
 
 export const PROTOCOL_VERSION = 2;
 /** Incoming messages above this size are refused (same limit as the old HTTP API). */
@@ -20,9 +21,12 @@ export type FatalCode = "update_required" | "unauthorized" | "too_large" | "bad_
 
 export type ServerMessage =
   | { t: "welcome"; token: string; snapshot: OnlineSnapshot }
-  | { t: "res"; id: string; ok: true; snapshot: OnlineSnapshot; message: string }
+  /** `data`: 1.7.0 social replies (view, accepted invitation). */
+  | { t: "res"; id: string; ok: true; snapshot: OnlineSnapshot; message: string; data?: unknown }
   | { t: "res"; id: string; ok: false; status: number; code: string; error: string }
   | { t: "snap"; snapshot: OnlineSnapshot }
   /** Voice signalling relayed from another player of the same table. */
   | { t: "rtc"; from: string; data: unknown }
+  /** 1.7.0: friend request, invitation… for this player only. */
+  | { t: "social"; notice: SocialNotice }
   | { t: "fatal"; code: FatalCode; error: string };

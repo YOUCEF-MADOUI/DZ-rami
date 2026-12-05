@@ -6,7 +6,7 @@
  */
 import { OnlineError } from "./errors";
 import { sha256Hex } from "./platform";
-import type { SocialEventKind } from "./social-types";
+import type { PresenceState, SocialEventKind, SocialView } from "./social-types";
 
 export interface ProfileKv {
   get(key: string): unknown;
@@ -75,6 +75,30 @@ const MAX_FRIENDS = 200;
 const MAX_PENDING = 50;
 const REQUESTS_PER_DAY = 20;
 const PREFIX = "profile:";
+const INVITE_MS = 5 * 60_000;
+const SAME_INVITE_MS = 2 * 60_000;
+const MAX_PUSH = 3;
+const MAX_ONLINE_LISTED = 100;
+
+/** The inviter's table, as the multiplayer service sees it. */
+export interface InviteRoom {
+  id: string;
+  name: string;
+  started: boolean;
+  count: number;
+  capacity: number;
+  /** Seated (not a spectator). */
+  seated: boolean;
+}
+
+interface Invite {
+  id: string;
+  from: string;
+  to: string;
+  roomId: string;
+  roomName: string;
+  expires: number;
+}
 
 const fail = (message: string, status = 400, code = ""): never => {
   throw new OnlineError(message, status, code);
@@ -105,6 +129,12 @@ export class SocialService {
   private profiles = new Map<string, Profile>();
   private byIdentity = new Map<string, string>();
   private byPseudo = new Map<string, string>();
+  /** Pending invitations (memory only: lost if the server restarts, they last 5 minutes anyway). */
+  private invites = new Map<string, Invite>();
+  /** `<identity hash>:<room id>` -> expiry: an accepted invitation opens that table. */
+  private grants = new Map<string, number>();
+  /** `<from>><to>` -> time of the last invitation. */
+  private lastInvite = new Map<string, number>();
 
   constructor(
     private kv: ProfileKv,
@@ -279,6 +309,135 @@ export class SocialService {
     other.friends = without(other.friends, me.id);
     this.write(me);
     this.write(other);
+  }
+
+  private sweep() {
+    const now = this.now();
+    for (const [id, invite] of this.invites) if (invite.expires <= now) this.invites.delete(id);
+    for (const [key, expires] of this.grants) if (expires <= now) this.grants.delete(key);
+    for (const [key, at] of this.lastInvite) if (now - at >= SAME_INVITE_MS) this.lastInvite.delete(key);
+  }
+
+  private reachable(target: Profile, online: boolean): boolean {
+    return target.acceptsInvites && (online || target.push.web.length + target.push.fcm.length > 0);
+  }
+
+  /**
+   * Invitation to the inviter's waiting table. `presence` tells whether the
+   * target has an open connection (and what it does).
+   */
+  invite(identity: string | undefined, targetId: unknown, room: InviteRoom | null, presence: (id: string) => PresenceState): SocialEvent[] {
+    const me = this.me(identity);
+    this.sweep();
+    if (!room || !room.seated || room.started || room.count >= room.capacity)
+      return fail("Pour inviter, assieds-toi à une table en salle d'attente avec une place libre.", 409, "no_table");
+    const target = typeof targetId === "string" ? this.profiles.get(targetId) : undefined;
+    if (!target) return fail("Joueur introuvable.", 404);
+    if (target.id === me.id) fail("Tu ne peux pas t'inviter toi-même.");
+    if (!target.acceptsInvites) fail(`${target.pseudo} n'accepte pas les invitations.`, 409);
+    const state = presence(target.id);
+    const friend = me.friends.includes(target.id);
+    if (state === "game") fail(`${target.pseudo} est en pleine partie en ligne.`, 409);
+    if (state === "offline" && !friend) fail(`${target.pseudo} n'est plus en ligne.`, 409);
+    if (state === "offline" && !this.reachable(target, false))
+      fail(`${target.pseudo} est hors ligne et n'a pas activé les notifications.`, 409);
+    const pair = `${me.id}>${target.id}`;
+    if (this.lastInvite.has(pair)) fail(`Tu as déjà invité ${target.pseudo}. Attends 2 minutes.`, 429);
+    this.lastInvite.set(pair, this.now());
+    let id = this.newId();
+    while (this.invites.has(id)) id = this.newId();
+    this.invites.set(id, { id, from: me.id, to: target.id, roomId: room.id, roomName: room.name, expires: this.now() + INVITE_MS });
+    return [{ to: target.id, kind: "invite", from: me.pseudo, push: friend, inviteId: id, roomName: room.name }];
+  }
+
+  answerInvite(identity: string | undefined, inviteId: unknown, accept: unknown): { roomId?: string; events: SocialEvent[] } {
+    const me = this.me(identity);
+    this.sweep();
+    const invite = typeof inviteId === "string" ? this.invites.get(inviteId) : undefined;
+    if (!invite || invite.to !== me.id) return fail("Invitation expirée.", 410, "invite_expired");
+    this.invites.delete(invite.id);
+    const events: SocialEvent[] = this.profiles.has(invite.from)
+      ? [{ to: invite.from, kind: "inviteAnswered", from: me.pseudo, push: false, accepted: accept === true, roomName: invite.roomName }]
+      : [];
+    if (accept !== true) return { events };
+    this.grants.set(`${me.idh}:${invite.roomId}`, this.now() + INVITE_MS);
+    return { roomId: invite.roomId, events };
+  }
+
+  /** An accepted invitation lets this identity sit at that table (private included). */
+  invited(identity: string | undefined, roomId: string): boolean {
+    if (!identity) return false;
+    const expires = this.grants.get(`${sha256Hex(identity)}:${roomId}`);
+    return expires !== undefined && expires > this.now();
+  }
+
+  view(identity: string | undefined, presence: (id: string) => PresenceState, onlineIds: Iterable<string>): SocialView {
+    const me = this.profileOf(identity);
+    if (!me) return { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [] };
+    this.sweep();
+    const entry = (p: Profile) => {
+      const state = presence(p.id);
+      const friend = me.friends.includes(p.id);
+      const invitable = state === "game" ? false : state === "offline" ? friend && this.reachable(p, false) : p.acceptsInvites;
+      return { id: p.id, pseudo: p.pseudo, state, friend, invitable };
+    };
+    const byPseudo = (a: { pseudo: string }, b: { pseudo: string }) => a.pseudo.localeCompare(b.pseudo, "fr");
+    const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p);
+    const friends = known(me.friends).map(entry).sort(byPseudo);
+    const live = new Set<string>();
+    for (const id of onlineIds) if (id !== me.id) live.add(id);
+    const online = known([...live])
+      .filter((p) => p.acceptsInvites)
+      .map(entry)
+      .sort(byPseudo)
+      .slice(0, MAX_ONLINE_LISTED);
+    const offlineFriends = friends.filter((f) => f.state === "offline" && f.invitable);
+    const brief = (p: Profile) => ({ id: p.id, pseudo: p.pseudo });
+    return {
+      me: { id: me.id, pseudo: me.pseudo, acceptsInvites: me.acceptsInvites, push: { web: me.push.web.length, fcm: me.push.fcm.length } },
+      friends,
+      online: [...online, ...offlineFriends],
+      requestsIn: known(me.requestsIn).map(brief),
+      requestsOut: known(me.requestsOut).map(brief),
+      invites: [...this.invites.values()]
+        .filter((i) => i.to === me.id)
+        .map((i) => ({ id: i.id, from: this.profiles.get(i.from)?.pseudo ?? "?", roomName: i.roomName, expiresIn: i.expires - this.now() })),
+    };
+  }
+
+  /** Where notifications go: a browser subscription or an FCM token (3 of each at most). */
+  registerPush(identity: string | undefined, kind: unknown, value: unknown) {
+    const me = this.me(identity);
+    if (kind === "web") {
+      const sub = value as WebSubscription | undefined;
+      const ok =
+        !!sub && typeof sub.endpoint === "string" && /^https:\/\/[^\s]{8,1000}$/.test(sub.endpoint) &&
+        typeof sub.keys?.p256dh === "string" && sub.keys.p256dh.length <= 200 &&
+        typeof sub.keys?.auth === "string" && sub.keys.auth.length <= 100;
+      if (!ok) fail("Abonnement invalide.");
+      const clean = { endpoint: sub!.endpoint, keys: { p256dh: sub!.keys.p256dh, auth: sub!.keys.auth } };
+      me.push.web = [...me.push.web.filter((w) => w.endpoint !== clean.endpoint), clean].slice(-MAX_PUSH);
+    } else if (kind === "fcm") {
+      if (typeof value !== "string" || !/^[\w:.-]{10,4096}$/.test(value)) fail("Jeton invalide.");
+      me.push.fcm = [...me.push.fcm.filter((t) => t !== value), value as string].slice(-MAX_PUSH);
+    } else fail("Type de notification invalide.");
+    this.write(me);
+  }
+
+  /** The device turned notifications off. */
+  unregisterPush(identity: string | undefined, kind: unknown, value: unknown) {
+    const me = this.me(identity);
+    this.dropPush(me.id, kind === "web" ? "web" : "fcm", typeof value === "string" ? value : "");
+  }
+
+  /** Removes a subscription the push service rejected (or the device turned off). */
+  dropPush(profileId: string, kind: "web" | "fcm", value: string) {
+    const p = this.profiles.get(profileId);
+    if (!p) return;
+    const before = p.push.web.length + p.push.fcm.length;
+    if (kind === "web") p.push.web = p.push.web.filter((w) => w.endpoint !== value);
+    else p.push.fcm = p.push.fcm.filter((t) => t !== value);
+    if (p.push.web.length + p.push.fcm.length !== before) this.write(p);
   }
 
   /** Forgets profiles not seen for 180 days: pseudo freed, links removed. */

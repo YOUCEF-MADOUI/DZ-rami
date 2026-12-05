@@ -225,6 +225,14 @@ function shuffleSlots(slots: number[]): number[] {
   return shuffleDeck(slots.map((slot) => ({ id: String(slot) }) as GameCard)).map((c) => Number(c.id));
 }
 
+/** 1.7.0: what the social layer tells the multiplayer service. */
+export interface ServiceHooks {
+  /** Pseudo of this device: used as the player name at a table. */
+  pseudoOf?: (identity: string | undefined) => string | undefined;
+  /** An accepted invitation lets this device sit at this table without its password. */
+  invited?: (identity: string | undefined, roomId: string) => boolean;
+}
+
 export class OnlineService {
   private data: Store = { version: 1, sessions: {}, rooms: {} };
   private readonly bootedAt: number;
@@ -232,11 +240,13 @@ export class OnlineService {
   private streams = new Map<string, number>();
   private limits = new Map<string, { at: number; count: number }>();
   readonly retentionMinutes: number;
+  private hooks: ServiceHooks;
   constructor(
     private persistence: OnlinePersistence,
     private now = () => Date.now(),
-    options: { retentionMinutes?: number } = {},
+    options: { retentionMinutes?: number } & ServiceHooks = {},
   ) {
+    this.hooks = options;
     // Presence lives in memory: after a restart everybody gets the full delay to come back.
     this.bootedAt = now();
     this.retentionMinutes = Math.max(
@@ -392,6 +402,27 @@ export class OnlineService {
       playerId: `player-${member.slot}`,
       started: !!room.state,
       players: room.members.filter((m) => !m.left && !isBot(m)).map((m) => `player-${m.slot}`),
+    };
+  }
+  /** 1.7.0: device identity behind a session (never sent to other players). */
+  identityOf(token: string): string | undefined {
+    const session = this.data.sessions[sessionKey(token)];
+    return session && session.expires >= this.now() ? session.identity : undefined;
+  }
+  /** 1.7.0: the table of this session, for invitations and presence. */
+  roomOf(token: string): { id: string; name: string; capacity: number; count: number; started: boolean; seated: boolean } | null {
+    const key = sessionKey(token),
+      session = this.data.sessions[key];
+    if (!session || session.expires < this.now() || !session.roomId) return null;
+    const room = this.data.rooms[session.roomId];
+    if (!room) return null;
+    return {
+      id: room.id,
+      name: room.name,
+      capacity: room.config.playerCount,
+      count: room.members.length,
+      started: !!room.state && room.state.phase !== "game_end",
+      seated: room.members.some((m) => m.session === key && !m.left),
     };
   }
   stream(token: string) {
@@ -839,7 +870,7 @@ export class OnlineService {
           "already_seated",
         );
       }
-      session.name = text(input.name, "Votre nom", 30);
+      session.name = this.hooks.pseudoOf?.(myIdentity) ?? text(input.name, "Votre nom", 30);
       if (cmd === "create") {
         if (Object.keys(next.rooms).length >= 250)
           fail("Nombre maximal de tables atteint.", 503);
@@ -890,6 +921,7 @@ export class OnlineService {
         if (!room) fail("Table inexistante ou expirée.", 404);
         if (
           room!.private &&
+          !this.hooks.invited?.(myIdentity, room!.id) &&
           !verifyPassword(password(input.password), room!.passwordHash!)
         )
           fail("Mot de passe incorrect.", 403);

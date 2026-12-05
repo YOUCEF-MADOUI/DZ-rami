@@ -7,6 +7,8 @@ import { OnlineError } from "./errors";
 import { parseAdReport, type AdLedger } from "./ad-ledger";
 import { TOKEN_PATTERN } from "./protocol";
 import type { OnlineService } from "./server";
+import type { Profile, SocialEvent, SocialService } from "./social";
+import type { Activity, PresenceState, SocialNotice } from "./social-types";
 import {
   CLOSE_REPLACED,
   CLOSE_SATURATED,
@@ -37,6 +39,23 @@ const ADS_PER_MINUTE = 120;
 /** Voice signalling messages per session per minute, and their maximum size. */
 const RTC_PER_MINUTE = 120;
 const MAX_RTC_BYTES = 8192;
+/** 1.7.0: social commands per session per minute, and invitations per minute. */
+const SOCIAL_PER_MINUTE = 40;
+const INVITES_PER_MINUTE = 10;
+const SOCIAL_COMMANDS = new Set([
+  "social",
+  "setPseudo",
+  "setAcceptsInvites",
+  "friendRequest",
+  "friendAnswer",
+  "friendCancel",
+  "friendRemove",
+  "invite",
+  "inviteAnswer",
+  "pushRegister",
+  "pushUnregister",
+]);
+const ACTIVITIES: readonly Activity[] = ["menu", "solo", "local"];
 const encoder = new TextEncoder();
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -48,8 +67,113 @@ export class OnlineHub {
     /** Where ad reports go (the Durable Object storage); none in pure rule tests. */
     private ledger?: AdLedger,
     /** `afterCommand`: 1.5.0, lets the host schedule robot turns (Durable Object alarm). */
-    private options: { adsPerMinute?: number; afterCommand?: () => void } = {},
+    private options: {
+      adsPerMinute?: number;
+      afterCommand?: () => void;
+      /** 1.7.0: pseudo, friends, invitations. */
+      social?: SocialService;
+      /** 1.7.0: notification for a player with no open connection (Durable Object sender). */
+      notify?: (profile: Profile, event: SocialEvent) => void;
+    } = {},
   ) {}
+
+  /** 1.7.0: what each session's app is doing (heartbeat), memory only. */
+  private activity = new Map<string, Activity>();
+
+  /** Profile id -> sockets, and the best presence state of each profile. */
+  private presence(): { sockets: Map<string, HubSocket[]>; states: Map<string, PresenceState> } {
+    const sockets = new Map<string, HubSocket[]>();
+    const states = new Map<string, PresenceState>();
+    const social = this.options.social;
+    if (!social) return { sockets, states };
+    const rank: Record<PresenceState, number> = { offline: 0, online: 1, solo: 2, lobby: 3, game: 4 };
+    for (const socket of this.sockets()) {
+      const token = socket.token;
+      if (!token) continue;
+      const profile = social.profileOf(this.service.identityOf(token));
+      if (!profile) continue;
+      const list = sockets.get(profile.id) ?? [];
+      list.push(socket);
+      sockets.set(profile.id, list);
+      const room = this.service.roomOf(token);
+      const state: PresenceState =
+        room?.seated ? (room.started ? "game" : "lobby") : this.activity.get(token) === "solo" ? "solo" : "online";
+      const known = states.get(profile.id);
+      if (!known || rank[state] > rank[known]) states.set(profile.id, state);
+    }
+    return { sockets, states };
+  }
+
+  /** Sends each event to the receiver's open connections, or as a notification. */
+  private deliver(events: SocialEvent[]) {
+    if (!events.length) return;
+    const { sockets } = this.presence();
+    for (const event of events) {
+      const open = sockets.get(event.to) ?? [];
+      const notice: SocialNotice = {
+        kind: event.kind,
+        from: event.from,
+        ...(event.inviteId ? { inviteId: event.inviteId } : {}),
+        ...(event.roomName ? { roomName: event.roomName } : {}),
+        ...(event.accepted !== undefined ? { accepted: event.accepted } : {}),
+      };
+      for (const socket of open) this.send(socket, { t: "social", notice });
+      const profile = this.options.social?.get(event.to);
+      if (!open.length && event.push && profile) this.options.notify?.(profile, event);
+    }
+  }
+
+  /** 1.7.0 social commands: answered with the caller's social view in `data`. */
+  private socialCommand(token: string, body: Record<string, unknown>): unknown {
+    const social = this.options.social;
+    if (!social) throw new OnlineError("Fonction indisponible.", 503);
+    const command = body.command as string;
+    if (command !== "social") this.service.rate(`social:${token}`, SOCIAL_PER_MINUTE);
+    const identity = this.service.identityOf(token);
+    const { states } = this.presence();
+    const presence = (id: string): PresenceState => states.get(id) ?? "offline";
+    let events: SocialEvent[] = [];
+    let extra: Record<string, unknown> = {};
+    switch (command) {
+      case "setPseudo":
+        social.claimPseudo(identity, body.pseudo);
+        break;
+      case "setAcceptsInvites":
+        social.setAcceptsInvites(identity, body.on);
+        break;
+      case "friendRequest":
+        events = social.requestFriend(identity, body.pseudo);
+        break;
+      case "friendAnswer":
+        events = social.answerRequest(identity, body.id, body.accept);
+        break;
+      case "friendCancel":
+        social.cancelRequest(identity, body.id);
+        break;
+      case "friendRemove":
+        social.removeFriend(identity, body.id);
+        break;
+      case "invite":
+        this.service.rate(`invite:${token}`, INVITES_PER_MINUTE);
+        events = social.invite(identity, body.id, this.service.roomOf(token), presence);
+        break;
+      case "inviteAnswer": {
+        const answer = social.answerInvite(identity, body.id, body.accept);
+        events = answer.events;
+        if (answer.roomId) extra = { roomId: answer.roomId };
+        break;
+      }
+      case "pushRegister":
+        social.registerPush(identity, body.kind, body.kind === "web" ? body.subscription : body.token);
+        break;
+      case "pushUnregister":
+        social.unregisterPush(identity, body.kind, body.kind === "web" ? body.endpoint : body.token);
+        break;
+    }
+    social.seen(identity);
+    this.deliver(events);
+    return { ...social.view(identity, presence, states.keys()), ...extra };
+  }
 
   /** Last ad batch recorded per session: a resent batch (lost reply) counts once. */
   private adBatches = new Map<string, string>();
@@ -125,7 +249,13 @@ export class OnlineHub {
       if (body.command === "heartbeat") {
         this.service.rate(`heartbeat:${token}`, 60);
         this.service.touch(token);
+        if (ACTIVITIES.includes(body.activity as Activity)) this.activity.set(token, body.activity as Activity);
         reply = { snapshot: this.service.snapshot(token), message: "" };
+      } else if (typeof body.command === "string" && SOCIAL_COMMANDS.has(body.command)) {
+        const data = this.socialCommand(token, body);
+        socket.lastSerial = this.service.serial;
+        this.send(socket, { t: "res", id, ok: true, snapshot: this.service.snapshot(token), message: "", data });
+        return;
       } else if (body.command === "rtc") {
         // Voice signalling: relayed to one player of the same table only;
         // nothing stored, the serial never changes.
@@ -181,6 +311,8 @@ export class OnlineHub {
 
   closed(socket: HubSocket): void {
     // Nothing to persist: presence simply expires like with the HTTP heartbeat.
+    if (socket.token && ![...this.sockets()].some((other) => other !== socket && other.token === socket.token))
+      this.activity.delete(socket.token);
     socket.token = undefined;
   }
 
