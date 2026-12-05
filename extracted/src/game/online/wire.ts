@@ -1,7 +1,7 @@
 /** WebSocket messages between the app and the online server. Client-safe. */
 import type { OnlineSnapshot } from "./protocol";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 /** Incoming messages above this size are refused (same limit as the old HTTP API). */
 export const MAX_MESSAGE_BYTES = 16384;
 /** Close code: a newer connection of the same session took this one's place. */

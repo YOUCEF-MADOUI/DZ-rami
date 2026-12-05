@@ -2,12 +2,13 @@
 /**
  * Guard: the game rules must not change by accident.
  * Fails if any rule file differs from the base commit, or if the online
- * rules (OnlineService.command and applyCommand, where the commands really
- * live) changed in server.ts.
+ * rules (OnlineService.command, applyCommand and tick, where the commands
+ * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: fa60e0c, the last 1.5.0 change to the online commands (robots,
- * absent-player timer, resume). The 1.5.0 command changes were listed for
- * the owner; any later change must be deliberate and move this base again.
+ * Base: 8e1049d, the last 1.6.0 rule change (modes, SUITE/VIERGE, rami
+ * direct, dernière carte, late reports, seats, all-ready rounds, absent
+ * decision). The 1.6.0 rule changes were listed for the owner; any later
+ * change must be deliberate and move this base again.
  *
  *   npm run check:rules
  *   npm run check:rules -- <base>
@@ -15,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "fa60e0c";
+const base = process.argv[2] || "8e1049d";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
@@ -24,6 +25,7 @@ const RULE_FILES = [
   "src/game/core/selection-groups.ts",
   "src/game/core/deck.ts",
   "src/game/core/types.ts",
+  "src/game/core/variants.ts",
   "src/game/ai",
 ];
 
@@ -52,7 +54,7 @@ function method(source, head) {
 const server = "src/game/online/server.ts";
 const previous = git("show", `${base}:extracted/${server}`);
 const source = readFileSync(server, "utf8");
-for (const [name, head] of [["command", /^ {2}command\(/], ["applyCommand", /^ {2}private applyCommand\(/]]) {
+for (const [name, head] of [["command", /^ {2}command\(/], ["applyCommand", /^ {2}private applyCommand\(/], ["tick", /^ {2}tick\(\)/]]) {
   const before = method(previous, head);
   const current = method(source, head);
   if (!before || before !== current) changed.push(`${server} (OnlineService.${name})`);

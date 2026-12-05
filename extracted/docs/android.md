@@ -148,6 +148,30 @@ demandé qu'au premier appui. Rien n'est enregistré.
 - Une table est supprimée quand tous ses joueurs humains sont partis depuis
   5 minutes.
 
+## Modes de jeu et salle d'attente (depuis la 1.6.0)
+
+- Trois modes, en solo comme en ligne (2 contre 2 compris) : **Rami blanc**
+  (rami direct imposé, SUITE et VIERGE à 0, tierce obligatoire, pas
+  d'obligation CHOP), **Rami serré** (malus CHOP 50, CHOP seulement pour
+  l'ouverture, carte CHOP à jouer, seuils selon le nombre de joueurs, dernière
+  carte) et **Rami serré CHOP obligatoire**. Une table en ligne démarre en Rami
+  serré. Tout reste réglable ; une modification affiche « Personnalisé ».
+- Nouvelles règles : SUITE de la première ouverture et VIERGE réglables (0 à
+  300 ou selon le nombre de joueurs), **rami direct** (l'ouverture doit sortir
+  dans le même tour) et **dernière carte** (pas de CHOP avec une seule carte).
+- Salle d'attente : chaque place porte son nom (Sud, Nord, Est…), « M'asseoir
+  ici » pour changer de place, « + Robot » sur la place choisie, « Place
+  aléatoire » pour l'hôte ; en 2 contre 2, Sud + Nord à gauche, Est + Ouest à
+  droite.
+- Entre deux manches, la suivante démarre quand tous les joueurs ont appuyé sur
+  « Prêt » (robots, joueurs partis et places remplacées comptent comme prêts).
+  Après un rami, chacun garde sa main et peut encore signaler une faute.
+- Joueur absent : à la fin du délai, rien n'est automatique. Selon le réglage
+  de la table, l'hôte remplace le joueur ou tous les joueurs restants votent ;
+  un robot joue alors la place (ou un spectateur la prend si le remplacement
+  est permis).
+- Protocole en ligne 2 : une application 1.5.x est envoyée vers la mise à jour.
+
 ## Codes d'identité et ressources
 
 - `appId` : `dz.rami.app` — **ne plus le changer** après la première publication.

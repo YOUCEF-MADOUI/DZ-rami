@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 /** Always the APK attached to the latest GitHub release. */
 const APK_URL = "https://github.com/YOUCEF-MADOUI/DZ-rami/releases/latest/download/dz-rami.apk";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 
 export default function AndroidDownloadPage() {
   return (

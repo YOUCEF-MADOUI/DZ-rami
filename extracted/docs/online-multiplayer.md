@@ -39,7 +39,8 @@ App / site (React)                     Cloudflare (plan gratuit)
    jeton est absent ou expiré). Le client garde le jeton.
 3. Commandes : `{ t: "req", id, body }`, où `body` est une commande (`create`,
    `join`, `watch`, `ready`, `start`, `action`, `leave`, `close`, `setOptions`,
-   `replace`, `claimHost`, `stopWatching`, `heartbeat`). Réponse
+   `replace`, `claimHost`, `stopWatching`, `heartbeat`, et depuis la 1.6.0
+   `moveSeat`, `shuffleSeats`, `readyNext`, `replaceAbsent`, `voteAbsent`). Réponse
    `{ t: "res", id, ok: true, snapshot, message }` ou
    `{ t: "res", id, ok: false, status, code, error }`.
 4. Après chaque changement, chaque connexion reçoit `{ t: "snap", snapshot }`,
@@ -47,6 +48,9 @@ App / site (React)                     Cloudflare (plan gratuit)
 5. Erreurs fatales `{ t: "fatal", code }` : `update_required` (« Mets à jour
    l'application. », fermeture 4001), `unauthorized`, `too_large`,
    `bad_message`.
+
+`PROTOCOL_VERSION` vaut 2 depuis la 1.6.0 (les clients 1.5.x ne savent pas
+appuyer sur « Prêt » entre deux manches : ils reçoivent `update_required`).
 
 Le client envoie un `heartbeat` toutes les 5 s : c'est la preuve de présence,
 et sa réponse rafraîchit les indicateurs « connecté ».
@@ -91,6 +95,23 @@ et sa réponse rafraîchit les indicateurs « connecté ».
 - Pendant une partie, « Quitter » réserve le siège à son propriétaire, sauf si
   l'option **remplacement** de la table est active : un spectateur peut alors
   prendre le siège et la même main.
+- 1.6.0 — **joueur absent** : quand son délai (0 à 5 min, choisi à la
+  création) arrive à zéro, rien ne se passe seul. Selon le réglage
+  « Remplacement d'un joueur absent » : **par l'hôte** (bouton « Remplacer »),
+  ou **par vote** (tous les joueurs présents, sauf l'absent, doivent voter ;
+  le vote est recalculé en direct, un votant qui part ne compte plus, un seul
+  joueur restant décide seul). Si l'absent est l'hôte, les autres votent.
+  Ensuite un robot joue la place ; un spectateur peut la prendre si le
+  remplacement est permis. S'il rejoue avant la décision, le délai et les
+  votes repartent de zéro.
+- 1.6.0 — **entre deux manches** : la suivante démarre quand chaque joueur a
+  appuyé sur « Prêt » (`readyNext`). Robots, joueurs partis et places
+  remplacées comptent comme prêts. Le délai d'absence court aussi pendant
+  cette attente pour ceux qui ne sont pas prêts. Une faute signalée après le
+  rami compte dans la manche terminée ; si un total atteint le score cible,
+  la partie se termine au lieu d'une nouvelle manche.
+- 1.6.0 — **salle d'attente** : `moveSeat` (une place libre, avant le début),
+  `shuffleSeats` (hôte, avant le début ; les robots reçoivent `bot:<place>`).
 - Une table vide disparaît ; une salle d'attente sans personne de connecté
   disparaît après 90 s ; une partie expire après 24 h sans activité.
 

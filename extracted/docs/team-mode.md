@@ -14,7 +14,8 @@ L'option se choisit dans **Mode Solo**, avec les autres formats de table :
 - Partenaire déjà ouvert : les deux seuils sont levés, mais une combinaison
   valide reste nécessaire ; l’équipier est aussi dispensé de tierce obligatoire.
 - L'ouverture de l'équipier ne change ni SUITE ni le TOTAL de référence.
-- CHOP sans malus ni obligation de prendre la défausse. Les options « CHOP uniquement pour ouverture » et « Carte CHOP obligatoire à jouer ce tour » sont respectées si activées : le moteur refuse la défausse tant que les obligations ne sont pas remplies. Le CHOP peut être annulé avant toute autre action.
+- Depuis la 1.6.0, les réglages CHOP de la table s'appliquent aussi en 2 contre 2 (CHOP obligatoire, malus d'ouverture, CHOP uniquement pour ouverture, carte CHOP à jouer), comme les modes Rami blanc / Rami serré et les nouvelles règles (SUITE et VIERGE réglables, rami direct, dernière carte). Seuls les points d'équipe (10/20 par carte, 100/200 non ouvert) restent imposés. Le CHOP peut être annulé avant toute autre action.
+- Le seuil VIERGE (91 par défaut à quatre) vient du réglage de la table ; la dispense de l'équipier dont le partenaire a déjà ouvert reste en place.
 - Les points d'une manche sont stockés une seule fois, sous `team-1`/`team-2`.
   Les champs de score des partenaires reflètent ce total pour compatibilité ;
   ils ne sont jamais additionnés pour calculer le score de l'équipe.
