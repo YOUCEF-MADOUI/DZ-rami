@@ -174,11 +174,13 @@ export default function OnlineLobby({ config, onBack, onLocal }: Props) {
   const room = snapshot?.room,
     disabled = busy || !connected;
   const send = (action: OnlineAction) =>
-    action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext"
+    action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext" ||
+    action.type === "replaceAbsent" || action.type === "voteAbsent"
       ? // Seating commands live at the top level of the protocol.
         submit({
           command: action.type,
           ...(action.type === "replace" && action.slot !== undefined ? { slot: action.slot } : {}),
+          ...(action.type === "replaceAbsent" || action.type === "voteAbsent" ? { playerId: action.playerId } : {}),
         })
       : submit({ command: "action", action });
   const statusProps = {

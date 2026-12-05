@@ -1,6 +1,7 @@
 // @vitest-environment node
 // 1.5.0: absent-player countdown. At zero a robot plays the seat until the
 // player comes back; a spectator may take it when replacement is allowed.
+// 1.6.0: at zero the host (or a vote) decides first — decide() below.
 import { describe, it, expect } from "vitest";
 import { OnlineService } from "../online/server";
 import { MemoryPersistence } from "../online/store";
@@ -36,7 +37,12 @@ function table(extra: Record<string, unknown> = {}) {
     }
     cmd(token, { command: "action", action: { type: "discard", cardId: game.localHand[0].id } });
   };
-  return { svc, a, b, id, cmd, clock, tokens, current, other, play };
+  /** 1.6.0: the host replaces the absent player; if the host is the absent one, the other votes. */
+  const decide = (absent: string) =>
+    absent === "player-0"
+      ? cmd(tokens["player-1"], { command: "voteAbsent", playerId: absent })
+      : cmd(a, { command: "replaceAbsent", playerId: absent });
+  return { svc, a, b, id, cmd, clock, tokens, current, other, play, decide };
 }
 const roomData = (svc: OnlineService) => Object.values((svc as unknown as { data: { rooms: Record<string, { members: { slot: number; standIn?: boolean; session: string }[]; absentMinutes?: number }> } }).data.rooms)[0];
 
@@ -72,8 +78,8 @@ describe("absent-player countdown", () => {
     expect(other).toBeTruthy();
   });
 
-  it("at zero a robot plays the seat; the player resumes and plays his next turn himself", () => {
-    const { svc, clock, tokens, current, other, cmd, play } = table();
+  it("at zero a robot plays the seat once decided; the player resumes and plays his next turn himself", () => {
+    const { svc, clock, tokens, current, other, cmd, play, decide } = table();
     const absent = current();
     const present = tokens[other(absent)];
     clock.advance(30 * SEC);
@@ -81,7 +87,10 @@ describe("absent-player countdown", () => {
     expect(svc.nextTick()).toBe(2 * MIN - 30 * SEC);
     clock.advance(90 * SEC);
     svc.touch(present);
-    expect(svc.nextTick()).toBe(0);
+    expect(svc.nextTick()).toBeNull(); // 1.6.0: waits for the decision, no alarm loop
+    svc.tick();
+    expect(roomData(svc).members.find((m) => `player-${m.slot}` === absent)!.standIn).toBeFalsy();
+    decide(absent);
     svc.tick();
     const seat = roomData(svc).members.find((m) => `player-${m.slot}` === absent)!;
     expect(seat.standIn).toBe(true);
@@ -111,19 +120,22 @@ describe("absent-player countdown", () => {
     cmd(tokens[gone], { command: "leave" });
     clock.advance(61 * SEC);
     svc.touch(present);
-    expect(svc.nextTick()).toBe(0);
+    expect(svc.nextTick()).toBeNull();
+    // The one who stayed is the host now: he decides.
+    cmd(present, { command: "replaceAbsent", playerId: gone });
     svc.tick();
     // Read the table as the player who stayed (the one who quit has no table any more).
     expect(svc.snapshot(present).room!.game!.currentPlayerId).toBe(other(gone));
   });
 
   it("a stand-in seat stays in the voice: leftSeats says it was taken over, not left (review 1.5.0)", () => {
-    const { svc, clock, tokens, current, other } = table({ absentMinutes: 1 });
+    const { svc, clock, tokens, current, other, decide } = table({ absentMinutes: 1 });
     const absent = current();
     const present = tokens[other(absent)];
     clock.advance(61 * SEC);
     svc.touch(present);
     svc.touch(tokens[absent]);
+    decide(absent);
     svc.tick();
     const seat = svc.snapshot(present).room!.leftSeats.find((s) => `player-${s.slot}` === absent)!;
     expect(seat.standIn).toBe(true);
@@ -143,7 +155,7 @@ describe("absent-player countdown", () => {
   });
 
   it("a spectator can take a stand-in seat when replacement is allowed", () => {
-    const { svc, id, clock, tokens, current, other, cmd } = table({ allowReplacement: true });
+    const { svc, id, clock, tokens, current, other, cmd, decide } = table({ allowReplacement: true });
     const absent = current();
     const present = tokens[other(absent)];
     const watcher = svc.session().token;
@@ -151,6 +163,7 @@ describe("absent-player countdown", () => {
     clock.advance(2 * MIN + 1);
     svc.touch(present);
     svc.touch(watcher);
+    decide(absent);
     svc.tick();
     const view = svc.snapshot(watcher).room!;
     expect(view.canReplace).toBe(true);

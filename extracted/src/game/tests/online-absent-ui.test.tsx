@@ -57,3 +57,34 @@ describe('absent player at the online table', () => {
     expect(send).toHaveBeenCalledWith({ type: 'resume' });
   });
 });
+
+describe('absent player decision bar (1.6.0)', () => {
+  it('the host sees Remplacer and sends replaceAbsent', async () => {
+    const room = roomWithTable();
+    const amine = room.members[1];
+    const send = vi.fn(async () => true);
+    mount({ ...room, absentReplace: 'host', absentDue: [{ playerId: amine.playerId, name: 'Amine', votes: 0, needed: 2, canDecide: true, voted: false }] }, send);
+    const btn = host!.querySelector<HTMLButtonElement>('[data-replace-absent]')!;
+    expect(btn.textContent).toContain('Remplacer Amine');
+    await act(async () => btn.click());
+    expect(send).toHaveBeenCalledWith({ type: 'replaceAbsent', playerId: amine.playerId });
+  });
+
+  it('in vote mode each player votes and sees the count', async () => {
+    const room = roomWithTable();
+    const amine = room.members[1];
+    const send = vi.fn(async () => true);
+    mount({ ...room, absentReplace: 'vote', absentDue: [{ playerId: amine.playerId, name: 'Amine', votes: 1, needed: 2, canDecide: true, voted: false }] }, send);
+    const btn = host!.querySelector<HTMLButtonElement>('[data-vote-absent]')!;
+    expect(btn.textContent).toContain('Voter pour remplacer Amine (1 / 2)');
+    await act(async () => btn.click());
+    expect(send).toHaveBeenCalledWith({ type: 'voteAbsent', playerId: amine.playerId });
+  });
+
+  it('a player who cannot decide only sees who is awaited', () => {
+    const room = roomWithTable();
+    mount({ ...room, absentReplace: 'host', absentDue: [{ playerId: room.members[1].playerId, name: 'Amine', votes: 0, needed: 2, canDecide: false, voted: false }] });
+    expect(host!.querySelector('[data-replace-absent]')).toBeNull();
+    expect(host!.querySelector('[data-absent-due]')?.textContent).toContain('Amine');
+  });
+});

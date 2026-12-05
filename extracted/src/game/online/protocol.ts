@@ -32,6 +32,9 @@ export type OnlineAction =
   | { type: "resume" }
   /** 1.6.0: ready for the next round (top-level command readyNext). */
   | { type: "readyNext" }
+  /** 1.6.0: absent player decision (top-level commands). */
+  | { type: "replaceAbsent"; playerId: string }
+  | { type: "voteAbsent"; playerId: string }
   | { type: "replace"; slot?: number };
 export interface RoomSpectator { name: string; connected: boolean }
 export interface RoomSummary {
@@ -93,6 +96,8 @@ export interface RoomView extends RoomSummary {
   absentReplace: "host" | "vote";
   /** 1.6.0: between rounds, who is ready for the next one. */
   nextRound?: { readyIds: string[]; waiting: string[]; meReady: boolean };
+  /** 1.6.0: players whose absent countdown ended, waiting for the host or a vote. */
+  absentDue?: { playerId: string; name: string; votes: number; needed: number; canDecide: boolean; voted: boolean }[];
   /** 1.5.0: countdown of the current player, shown while he is offline or idle. */
   absent?: { playerId: string; leftMs: number };
   game: OnlineGame | null;

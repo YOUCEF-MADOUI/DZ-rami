@@ -515,6 +515,7 @@ export class OnlineService {
         absentReplace: room.absentReplace ?? "host",
         ...this.absentView(room),
         ...(state?.phase === "round_end" ? { nextRound: nextRoundView(room, member) } : {}),
+        ...this.absentDueView(room, member),
         game: state
           ? {
               ...(member
@@ -602,8 +603,96 @@ export class OnlineService {
       before.currentPlayerIndex !== after.currentPlayerIndex ||
       before.roundNumber !== after.roundNumber ||
       before.phase !== after.phase
-    )
+    ) {
       delete room.robotTurn;
+      delete room.absentVotes;
+    }
+  }
+  /**
+   * 1.6.0: players whose countdown ended. In play: the current player once
+   * his deadline passed. Between rounds: every human who is not ready.
+   */
+  private dueMembers(room: Room): Member[] {
+    const state = room.state;
+    if (!room.absentMinutes || !state) return [];
+    if (state.phase === "playing") {
+      const deadline = this.absentDeadline(room);
+      if (deadline === null || deadline > this.now()) return [];
+      const id = state.players[state.currentPlayerIndex].id;
+      return room.members.filter((m) => `player-${m.slot}` === id);
+    }
+    if (state.phase === "round_end" && room.roundEndSince !== undefined &&
+        room.roundEndSince + room.absentMinutes * 60000 <= this.now())
+      return room.members.filter((m) => !countsReadyNext(m));
+    return [];
+  }
+  /** The next deadline still running (null when none). Due players wait for a command. */
+  private pendingDeadline(room: Room): number | null {
+    const state = room.state;
+    if (!room.absentMinutes || !state) return null;
+    if (state.phase === "playing") {
+      const deadline = this.absentDeadline(room);
+      return deadline !== null && deadline > this.now() ? deadline : null;
+    }
+    if (state.phase === "round_end" && room.roundEndSince !== undefined && room.members.some((m) => !countsReadyNext(m))) {
+      const deadline = room.roundEndSince + room.absentMinutes * 60000;
+      return deadline > this.now() ? deadline : null;
+    }
+    return null;
+  }
+  /** Humans who vote on a replacement: present at the table, not the absent one. */
+  private electorate(room: Room, due: Member): Member[] {
+    return room.members.filter(
+      (m) => m !== due && !isBot(m) && !m.left && !m.standIn && this.now() - this.seenAt(m.session) < PRESENCE_MS,
+    );
+  }
+  /** Host mode, unless the absent player is the host himself (then the others vote). */
+  private decidedByHost(room: Room, due: Member): boolean {
+    return (room.absentReplace ?? "host") === "host" && room.host !== due.session;
+  }
+  /** A robot plays the seat (and a spectator may take it when replacement is on). */
+  private replaceAbsent(room: Room, due: Member): string {
+    const id = `player-${due.slot}`;
+    due.standIn = true;
+    if (room.robotTurn === id) delete room.robotTurn;
+    if (room.absentVotes) delete room.absentVotes[id];
+    return this.startIfAllReady(room) ?? `Un robot joue à la place de ${due.name}.`;
+  }
+  /** Between rounds: starts the next round once every seat counts as ready. */
+  private startIfAllReady(room: Room): string | null {
+    if (room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
+    const state = engine.startNewRound(room.state);
+    assertDeckIntegrity(state);
+    room.state = state;
+    room.turnSince = this.now();
+    delete room.roundEndSince;
+    delete room.robotTurn;
+    delete room.absentVotes;
+    for (const m of room.members) delete m.readyNext;
+    return state.phase === "game_end" ? "Partie terminée." : "Nouvelle manche.";
+  }
+  private absentDueView(room: Room, viewer: Member | undefined): { absentDue?: RoomView["absentDue"] } {
+    const due = this.dueMembers(room);
+    if (!due.length) return {};
+    return {
+      absentDue: due.map((m) => {
+        const id = `player-${m.slot}`;
+        const electors = this.electorate(room, m);
+        const votes = (room.absentVotes?.[id] ?? []).filter((s) => electors.some((e) => e.session === s));
+        const byHost = this.decidedByHost(room, m);
+        return {
+          playerId: id,
+          name: m.name,
+          votes: votes.length,
+          needed: electors.length,
+          canDecide: !!viewer && (byHost ? room.host === viewer.session : electors.includes(viewer)),
+          voted: !!viewer && votes.includes(viewer.session),
+        };
+      }),
+    };
+  }
+  private dueKey(room: Room): string {
+    return this.dueMembers(room).map((m) => m.slot).join(",");
   }
   /** Rooms whose robot turn changed nothing (never retried at the same revision). */
   private stuck = new Map<string, number>();
@@ -613,8 +702,8 @@ export class OnlineService {
     if (rooms.some((r) => this.botTurn(r))) return BOT_TICK_MS;
     let soonest: number | null = null;
     for (const room of rooms) {
-      const deadline = this.absentDeadline(room);
-      if (deadline !== null) soonest = Math.min(soonest ?? Infinity, Math.max(0, deadline - this.now()));
+      const deadline = this.pendingDeadline(room);
+      if (deadline !== null) soonest = Math.min(soonest ?? Infinity, deadline - this.now());
     }
     return soonest;
   }
@@ -624,17 +713,18 @@ export class OnlineService {
    * next step (null when no robot has to play any more).
    */
   tick(): number | null {
-    if (this.nextTick() === null) return null;
+    const rooms = Object.values(this.data.rooms);
+    if (this.nextTick() === null && !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? ""))) return null;
     withDeckRandom(randomUnit, () => {
       const next = clone(this.data);
       this.prune(next);
       let changed = Object.keys(next.rooms).length !== Object.keys(this.data.rooms).length;
       for (const room of Object.values(next.rooms)) {
-        const deadline = this.absentDeadline(room);
-        if (deadline !== null && deadline <= this.now()) {
-          // Time is up: a robot (Moyen) plays this seat until the player resumes.
-          const id = room.state!.players[room.state!.currentPlayerIndex].id;
-          room.members.find((m) => `player-${m.slot}` === id)!.standIn = true;
+        // 1.6.0: time is up -> announce it once (the host or the table decides).
+        const dueKey = this.dueKey(room);
+        if (dueKey !== (room.absentDueKey ?? "")) {
+          if (dueKey) room.absentDueKey = dueKey;
+          else delete room.absentDueKey;
           room.revision++;
           room.updated = this.now();
           changed = true;
@@ -908,7 +998,7 @@ export class OnlineService {
       // Optimistic revision only guards commands that mutate shared state. Leaving
       // or deleting one's own table must answer on authorisation, not staleness.
       if (
-        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats", "readyNext"].includes(cmd) &&
+        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats", "readyNext", "replaceAbsent", "voteAbsent"].includes(cmd) &&
         input.revision !== r.revision
       )
         fail(
@@ -1023,16 +1113,28 @@ export class OnlineService {
         // 1.6.0: the next round starts when every human at the table is ready.
         if (r.state?.phase !== "round_end") fail("La manche n’est pas terminée.", 409);
         member.readyNext = true;
-        if (r.members.every(countsReadyNext)) {
-          const state = engine.startNewRound(r.state!);
-          assertDeckIntegrity(state);
-          r.state = state;
-          r.turnSince = this.now();
-          delete r.roundEndSince;
-          delete r.robotTurn;
-          for (const m of r.members) delete m.readyNext;
-          message = state.phase === "game_end" ? "Partie terminée." : "Nouvelle manche.";
-        } else message = "Prêt pour la manche suivante.";
+        if (r.absentVotes) delete r.absentVotes[`player-${member.slot}`];
+        message = this.startIfAllReady(r) ?? "Prêt pour la manche suivante.";
+      } else if (cmd === "replaceAbsent" || cmd === "voteAbsent") {
+        // 1.6.0: nothing happens at zero any more; the host or the table decides.
+        const due = this.dueMembers(r).find((m) => `player-${m.slot}` === input.playerId);
+        if (!due) fail("Ce joueur n’attend pas de décision.", 409);
+        const byHost = this.decidedByHost(r, due!);
+        if (cmd === "replaceAbsent") {
+          if (!byHost) fail("Le remplacement se décide par vote.", 409);
+          if (r.host !== key) fail("Seul l’hôte peut remplacer un joueur absent.", 403);
+          message = this.replaceAbsent(r, due!);
+        } else {
+          if (byHost) fail("Le remplacement est décidé par l’hôte.", 409);
+          const electors = this.electorate(r, due!);
+          if (!electors.includes(member)) fail("Vous ne votez pas pour ce remplacement.", 403);
+          const id = `player-${due!.slot}`;
+          const votes = (r.absentVotes ??= {});
+          votes[id] = [...new Set([...(votes[id] ?? []), key])];
+          message = electors.every((m) => votes[id].includes(m.session))
+            ? this.replaceAbsent(r, due!)
+            : "Vote enregistré.";
+        }
       } else if (cmd === "ready") {
         if (r.state) fail("La partie a déjà commencé.");
         if (typeof input.ready !== "boolean") fail("Statut invalide.");
@@ -1206,7 +1308,10 @@ export class OnlineService {
             422,
           );
         assertDeckIntegrity(updated);
-        if (type !== "report") this.markTurn(r, state!, updated);
+        if (type !== "report") {
+          this.markTurn(r, state!, updated);
+          if (r.absentVotes) delete r.absentVotes[viewerId];
+        }
         markRoundEnd(r, state!, updated, this.now());
         r.state = updated;
       } else fail("Commande inconnue.");

@@ -61,6 +61,10 @@ export interface Room {
   absentReplace?: "host" | "vote";
   /** 1.6.0: when the current round ended (start of the ready phase). */
   roundEndSince?: number;
+  /** 1.6.0: absent player id -> sessions that voted to replace him. */
+  absentVotes?: Record<string, string[]>;
+  /** 1.6.0: due players already announced (one push when a countdown ends). */
+  absentDueKey?: string;
 }
 export interface Store {
   sequence?: number;

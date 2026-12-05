@@ -440,7 +440,7 @@ export default function OnlineGameScreen({
       {!spectator && room.absent?.playerId === room.viewerId && (
         <div data-my-absent role="status" className="local-player-summary px-3 py-1 bg-amber-950/80 text-[11px] text-amber-100">
           <span>
-            À toi de jouer : <AbsentCountdown leftMs={room.absent.leftMs} /> avant qu’un robot prenne ta place.
+            À toi de jouer : <AbsentCountdown leftMs={room.absent.leftMs} /> avant que la table puisse te faire remplacer par un robot.
           </span>
         </div>
       )}
@@ -457,6 +457,37 @@ export default function OnlineGameScreen({
           </button>
         </div>
       )}
+      {!spectator && room.absentDue?.map((due) => {
+        // Host mode, unless the absent player is the host: then the others vote.
+        const byHost = room.absentReplace !== "vote" && due.playerId !== room.hostPlayerId;
+        return (
+          <div key={due.playerId} data-absent-due className="local-player-summary px-3 py-1 bg-amber-950/80 text-[11px] text-amber-100">
+            <span>
+              ⏳ {due.name} est absent : {byHost ? "l’hôte décide de son remplacement." : "remplacement par vote de tous les joueurs."}
+            </span>
+            {due.canDecide && byHost && (
+              <button
+                data-replace-absent
+                className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
+                disabled={disabled}
+                onClick={() => void act({ type: "replaceAbsent", playerId: due.playerId })}
+              >
+                Remplacer {due.name}
+              </button>
+            )}
+            {due.canDecide && !byHost && (
+              <button
+                data-vote-absent
+                className="btn-primary w-auto justify-self-end px-3 py-1 text-xs"
+                disabled={disabled || due.voted}
+                onClick={() => void act({ type: "voteAbsent", playerId: due.playerId })}
+              >
+                {due.voted ? "✅ Voté" : "Voter pour remplacer"} {due.name} ({due.votes} / {due.needed})
+              </button>
+            )}
+          </div>
+        );
+      })}
       {game.phase === "round_end" && (
         <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
           <span>Manche terminée — {room.name}</span>
