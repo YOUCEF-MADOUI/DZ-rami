@@ -801,12 +801,18 @@ function addToCombinationStep(
 // ---- RECOVER JOKER ----
 
 /** Unopened players may adjust their own draft; opened players may recover from public melds. */
+/** 1.7.0: a player still to open, with a draft on this turn, opens with it before playing on the table. */
+function opensWithDraft(state: GameState, player: Player): boolean {
+  return player.status === 'not_opened' && state.turnState?.playerId === player.id &&
+    state.turnState.temporaryCombinations.some(combo => combo.ownerId === player.id);
+}
+
 export function canPlayerRecoverJoker(state: GameState, playerId: string, combo: Combination): boolean {
   const player=state.players.find(p=>p.id===playerId);
   if (!player) return false;
   if (combo.ownerId===playerId) return true;
   const owner=state.players.find(p=>p.id===combo.ownerId);
-  return player.status==='opened' && owner?.status==='opened' && state.tableCombinations.some(c=>c.id===combo.id);
+  return (player.status==='opened' || opensWithDraft(state,player)) && owner?.status==='opened' && state.tableCombinations.some(c=>c.id===combo.id);
 }
 
 function recoverJokerImpl(
@@ -1654,7 +1660,7 @@ export function getAvailableActions(state: GameState, perspectivePlayerId?: stri
       if (!comboOwner) continue;
       const ownProvisional = comboOwner.id === currentPlayer.id && currentPlayer.status === 'not_opened';
       if (comboOwner.status !== 'opened' && !ownProvisional) continue;
-      if (currentPlayer.status === 'not_opened' && !ownProvisional) continue;
+      if (currentPlayer.status === 'not_opened' && !ownProvisional && !opensWithDraft(state, currentPlayer)) continue;
 
       if (currentPlayer.hand.length > 1) {
         for (const card of currentPlayer.hand) {

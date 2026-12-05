@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addToCombination, discard, reportFault } from '../core/engine';
+import { addToCombination, discard, getAvailableActions, recoverJoker, reportFault } from '../core/engine';
+import { applyJokerPlacement, resolveJokerPlacement } from '../core/validation';
+import type { GameCard } from '../core/types';
 import type { Combination } from '../core/types';
 import { card, lay, playingState } from './engine-fixture';
 
@@ -70,5 +72,22 @@ describe('opening at the discard (1.7.0)', () => {
     const withTable = { ...base, players: base.players.map((p, i) => (i === 1 ? { ...p, status: 'opened' as const } : p)), tableCombinations: [{ ...opponentRun, ownerId: base.players[1].id }] };
     const state = lay(withTable, [TIERCE]);
     expect(addToCombination(state, '8c', 'combo-p1')).toBe(state);
+  });
+
+  it('with a draft, the opponent table is offered: additions and Joker recovery, opening first', () => {
+    const joker: GameCard = { id: 'jk', isJoker: true, jokerIndex: 1 };
+    const cards = [card('9', 'diamonds', '9d-t'), joker, card('J', 'diamonds', 'Jd-t')];
+    const jokerRun = applyJokerPlacement({ id: 'combo-jk', type: 'tierce', ownerId: 'x', cards, jokerPlacement: resolveJokerPlacement(cards, 'tierce') ?? undefined });
+    const base = playingState({ playerCount: 2, ...OPEN51 }, [[...hand(), card('10', 'diamonds')], [card('4', 'spades', 'x4')]]);
+    const p1 = base.players[1].id;
+    const withTable = { ...base, players: base.players.map((p, i) => (i === 1 ? { ...p, status: 'opened' as const } : p)),
+      tableCombinations: [{ ...opponentRun, ownerId: p1 }, { ...jokerRun, ownerId: p1 }] };
+    const state = lay(withTable, [TIERCE, CARRE]);
+    const actions = getAvailableActions(state, base.players[0].id)!;
+    expect(actions.possibleAdditions).toContainEqual({ cardId: '8c', combinationId: 'combo-p1' });
+    expect(actions.possibleJokerRecoveries.map(r => r.combinationId)).toContain('combo-jk');
+    const after = recoverJoker(state, 'combo-jk', '10d');
+    expect(after.players[0].status).toBe('opened');
+    expect(after.players[0].hand.some(c => c.isJoker)).toBe(true);
   });
 });
