@@ -105,16 +105,17 @@ describe('pseudo gate (1.7.0)', () => {
     await flush();
     expect(document.querySelector('[data-pseudo-gate]')).not.toBeNull();
     channel.answer = (b) => (b.command === 'setPseudo' && b.pseudo === 'Pris' ? new Error('Ce pseudo est déjà pris.') : {});
-    fireEvent.change(screen.getByLabelText(/Ton pseudo/), { target: { value: 'Pris' } });
+    fireEvent.change(document.getElementById('tag-input')!, { target: { value: '1111' } });
+    fireEvent.change(screen.getByLabelText(/Ton nom/), { target: { value: 'Pris' } });
     fireEvent.click(screen.getByText('Valider'));
     await flush();
     expect(screen.getByRole('alert').textContent).toBe('Ce pseudo est déjà pris.');
-    channel.answer = (b) => (b.command === 'setPseudo' ? { me: { ...ME, pseudo: String(b.pseudo) } } : {});
-    fireEvent.change(screen.getByLabelText(/Ton pseudo/), { target: { value: 'Amine' } });
+    channel.answer = () => ({ me: { ...ME, pseudo: 'Amine' } });
+    fireEvent.change(screen.getByLabelText(/Ton nom/), { target: { value: 'Amine' } });
     fireEvent.click(screen.getByText('Valider'));
     await flush();
     expect(document.querySelector('[data-pseudo-gate]')).toBeNull();
-    expect(channel.sent.at(-1)).toEqual({ command: 'setPseudo', pseudo: 'Amine' });
+    expect(channel.sent).toContainEqual({ command: 'setPseudo', pseudo: 'Amine', tag: '1111' });
   });
 
   it('stays hidden when the player already has a pseudo', async () => {
