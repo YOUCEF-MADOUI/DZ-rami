@@ -26,9 +26,9 @@ function refusal(fn: () => unknown): string {
 describe('profiles and pseudo (1.7.0)', () => {
   it('claims a pseudo once, whatever the case or accents', () => {
     const { social } = setup();
-    expect(social.claimPseudo(A, '  Yécine ').pseudo).toBe('Yécine');
-    expect(refusal(() => social.claimPseudo(B, 'yecine'))).toBe('Ce pseudo est déjà pris.');
-    expect(refusal(() => social.claimPseudo(B, 'YÉCINE'))).toBe('Ce pseudo est déjà pris.');
+    expect(social.claimPseudo(A, '  Yécine ', undefined, '0001').pseudo).toBe('Yécine');
+    expect(refusal(() => social.claimPseudo(B, 'yecine', undefined, '0001'))).toBe('Ce nom#indicatif est déjà pris.');
+    expect(refusal(() => social.claimPseudo(B, 'YÉCINE', undefined, '0001'))).toBe('Ce nom#indicatif est déjà pris.');
     expect(normalizePseudo(' Ya   Cine ')).toBe('ya cine');
   });
 
@@ -40,17 +40,17 @@ describe('profiles and pseudo (1.7.0)', () => {
 
   it('renaming frees the old pseudo', () => {
     const { social } = setup();
-    const first = social.claimPseudo(A, 'Amine');
-    expect(social.claimPseudo(A, 'Amine2').id).toBe(first.id);
-    expect(social.claimPseudo(B, 'amine').pseudo).toBe('amine');
+    const first = social.claimPseudo(A, 'Amine', undefined, '0001');
+    expect(social.claimPseudo(A, 'Amine2', undefined, '0001').id).toBe(first.id);
+    expect(social.claimPseudo(B, 'amine', undefined, '0001').pseudo).toBe('amine');
     expect(social.pseudoOf(A)).toBe('Amine2');
   });
 
   it('friend request then accept makes both friends, with notifications', () => {
     const { social } = setup();
-    const a = social.claimPseudo(A, 'Amine');
-    const b = social.claimPseudo(B, 'Sofiane');
-    const sent = social.requestFriend(A, 'sofiane');
+    const a = social.claimPseudo(A, 'Amine', undefined, '0001');
+    const b = social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    const sent = social.requestFriend(A, 'sofiane#0001');
     expect(sent).toEqual([expect.objectContaining({ to: b.id, kind: 'friendRequest', from: 'Amine', push: true })]);
     expect(social.profileOf(B)!.requestsIn).toEqual([a.id]);
     const answered = social.answerRequest(B, a.id, true);
@@ -62,38 +62,38 @@ describe('profiles and pseudo (1.7.0)', () => {
 
   it('crossed requests become a friendship', () => {
     const { social } = setup();
-    social.claimPseudo(A, 'Amine');
-    const b = social.claimPseudo(B, 'Sofiane');
-    social.requestFriend(B, 'Amine');
-    social.requestFriend(A, 'Sofiane');
+    social.claimPseudo(A, 'Amine', undefined, '0001');
+    const b = social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    social.requestFriend(B, 'Amine#0001');
+    social.requestFriend(A, 'Sofiane#0001');
     expect(social.profileOf(A)!.friends).toEqual([b.id]);
   });
 
   it('refuses a request to self, to a friend, to nobody, or without a pseudo', () => {
     const { social } = setup();
-    social.claimPseudo(A, 'Amine');
-    social.claimPseudo(B, 'Sofiane');
-    expect(refusal(() => social.requestFriend(A, 'amine'))).toMatch(/toi-même/);
-    expect(refusal(() => social.requestFriend(A, 'Personne'))).toBe('Aucun joueur avec ce pseudo.');
-    expect(refusal(() => social.requestFriend(C, 'Amine'))).toMatch(/pseudo/);
+    social.claimPseudo(A, 'Amine', undefined, '0001');
+    social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    expect(refusal(() => social.requestFriend(A, 'amine#0001'))).toMatch(/toi-même/);
+    expect(refusal(() => social.requestFriend(A, 'Personne#0001'))).toBe('Aucun joueur avec ce nom#indicatif.');
+    expect(refusal(() => social.requestFriend(C, 'Amine#0001'))).toMatch(/pseudo/);
     const b = social.profileOf(B)!;
-    social.requestFriend(A, 'Sofiane');
+    social.requestFriend(A, 'Sofiane#0001');
     social.answerRequest(B, social.profileOf(A)!.id, true);
-    expect(refusal(() => social.requestFriend(A, 'Sofiane'))).toMatch(/déjà ami/);
+    expect(refusal(() => social.requestFriend(A, 'Sofiane#0001'))).toMatch(/déjà ami/);
     expect(b.id).toBeTruthy();
   });
 
   it('refusing, cancelling and removing clean both sides', () => {
     const { social } = setup();
-    const a = social.claimPseudo(A, 'Amine');
-    const b = social.claimPseudo(B, 'Sofiane');
-    social.requestFriend(A, 'Sofiane');
+    const a = social.claimPseudo(A, 'Amine', undefined, '0001');
+    const b = social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    social.requestFriend(A, 'Sofiane#0001');
     expect(social.answerRequest(B, a.id, false)).toEqual([]);
     expect(social.profileOf(A)!.requestsOut).toEqual([]);
-    social.requestFriend(A, 'Sofiane');
+    social.requestFriend(A, 'Sofiane#0001');
     social.cancelRequest(A, b.id);
     expect(social.profileOf(B)!.requestsIn).toEqual([]);
-    social.requestFriend(A, 'Sofiane');
+    social.requestFriend(A, 'Sofiane#0001');
     social.answerRequest(B, a.id, true);
     social.removeFriend(B, a.id);
     expect(social.profileOf(A)!.friends).toEqual([]);
@@ -102,26 +102,26 @@ describe('profiles and pseudo (1.7.0)', () => {
 
   it('limits friend requests to 20 a day per sender', () => {
     const { social } = setup();
-    social.claimPseudo(A, 'Amine');
-    for (let i = 0; i < 21; i++) social.claimPseudo(`identity-x${String(i).padStart(14, '0')}`, `Joueur${i}`);
-    for (let i = 0; i < 20; i++) social.requestFriend(A, `Joueur${i}`);
-    expect(refusal(() => social.requestFriend(A, 'Joueur20'))).toMatch(/demain/);
+    social.claimPseudo(A, 'Amine', undefined, '0001');
+    for (let i = 0; i < 21; i++) social.claimPseudo(`identity-x${String(i).padStart(14, '0')}`, `Joueur${i}`, undefined, '0001');
+    for (let i = 0; i < 20; i++) social.requestFriend(A, `Joueur${i}#0001`);
+    expect(refusal(() => social.requestFriend(A, 'Joueur20#0001'))).toMatch(/demain/);
   });
 
   it('profiles survive a reload from the KV', () => {
     const { social, make } = setup();
-    const a = social.claimPseudo(A, 'Amine');
-    social.claimPseudo(B, 'Sofiane');
-    social.requestFriend(A, 'Sofiane');
+    const a = social.claimPseudo(A, 'Amine', undefined, '0001');
+    social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    social.requestFriend(A, 'Sofiane#0001');
     const again = make();
     expect(again.profileOf(A)!.id).toBe(a.id);
     expect(again.profileOf(B)!.requestsIn).toEqual([a.id]);
-    expect(refusal(() => again.claimPseudo(C, 'AMINE'))).toBe('Ce pseudo est déjà pris.');
+    expect(refusal(() => again.claimPseudo(C, 'AMINE', undefined, '0001'))).toBe('Ce nom#indicatif est déjà pris.');
   });
 
   it('seen writes at most once a day', () => {
     const { social, kv, advance } = setup();
-    social.claimPseudo(A, 'Amine');
+    social.claimPseudo(A, 'Amine', undefined, '0001');
     const writes = kv.writes;
     social.seen(A);
     social.seen(A);
@@ -133,16 +133,16 @@ describe('profiles and pseudo (1.7.0)', () => {
 
   it('prune forgets a profile idle 180 days, its pseudo and its links', () => {
     const { social, advance } = setup();
-    const a = social.claimPseudo(A, 'Amine');
-    social.claimPseudo(B, 'Sofiane');
-    social.requestFriend(A, 'Sofiane');
+    const a = social.claimPseudo(A, 'Amine', undefined, '0001');
+    social.claimPseudo(B, 'Sofiane', undefined, '0001');
+    social.requestFriend(A, 'Sofiane#0001');
     social.answerRequest(B, a.id, true);
     advance(181 * DAY);
     social.seen(B);
     social.prune();
     expect(social.profileOf(A)).toBeUndefined();
     expect(social.profileOf(B)!.friends).toEqual([]);
-    expect(social.claimPseudo(C, 'Amine').pseudo).toBe('Amine');
+    expect(social.claimPseudo(C, 'Amine', undefined, '0001').pseudo).toBe('Amine');
   });
 
   it("review: web push endpoints must be a real push service", () => {

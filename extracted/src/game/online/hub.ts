@@ -49,6 +49,8 @@ const SOCIAL_COMMANDS = new Set([
   "setPseudo",
   "setAcceptsInvites",
   "friendRequest",
+  "friendRequestId",
+  "suggestTag",
   "friendAnswer",
   "friendCancel",
   "friendRemove",
@@ -147,13 +149,19 @@ export class OnlineHub {
     let extra: Record<string, unknown> = {};
     switch (command) {
       case "setPseudo":
-        social.claimPseudo(identity, body.pseudo, ip ?? `session:${token}`);
+        social.claimPseudo(identity, body.pseudo, ip ?? `session:${token}`, body.tag);
+        break;
+      case "suggestTag":
+        extra = { tag: social.freeTag(typeof body.pseudo === "string" && body.pseudo.trim() ? body.pseudo : "joueur") };
         break;
       case "setAcceptsInvites":
         social.setAcceptsInvites(identity, body.on);
         break;
       case "friendRequest":
         events = social.requestFriend(identity, body.pseudo);
+        break;
+      case "friendRequestId":
+        events = social.requestFriendById(identity, body.id);
         break;
       case "friendAnswer":
         events = social.answerRequest(identity, body.id, body.accept);

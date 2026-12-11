@@ -7,6 +7,8 @@ export type Activity = "menu" | "solo" | "local";
 export interface SocialEntry {
   id: string;
   pseudo: string;
+  /** 1.8.0: 4-digit tag. */
+  tag: string;
   state: PresenceState;
   friend: boolean;
   /** An invitation can be sent right now (online and accepting, or offline friend with notifications). */
@@ -22,11 +24,11 @@ export interface SocialInvite {
 }
 
 export interface SocialView {
-  me: { id: string; pseudo: string; acceptsInvites: boolean; push: { web: number; fcm: number } } | null;
+  me: { id: string; pseudo: string; tag: string; acceptsInvites: boolean; push: { web: number; fcm: number } } | null;
   friends: SocialEntry[];
   online: SocialEntry[];
-  requestsIn: { id: string; pseudo: string }[];
-  requestsOut: { id: string; pseudo: string }[];
+  requestsIn: { id: string; pseudo: string; tag: string }[];
+  requestsOut: { id: string; pseudo: string; tag: string }[];
   invites: SocialInvite[];
 }
 

@@ -45,6 +45,8 @@ export interface Profile {
   /** sha256 of the device identity. */
   idh: string;
   pseudo: string;
+  /** 1.8.0: 4 digits; the pair normalized name + tag is unique. */
+  tag: string;
   friends: string[];
   requestsIn: string[];
   requestsOut: string[];
@@ -130,6 +132,18 @@ export function normalizePseudo(value: string): string {
     .trim();
 }
 
+/** 1.8.0: the unique key of a player, `normalized name#tag`. */
+export function handleKey(pseudo: string, tag: string): string {
+  return `${normalizePseudo(pseudo)}#${tag}`;
+}
+
+function validTag(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}$/.test(value.trim()) || value.trim() === "0000") fail("Indicatif invalide : 4 chiffres.");
+  return (value as string).trim();
+}
+
+const randomTag = () => String(1 + Math.floor(Math.random() * 9999)).padStart(4, "0");
+
 export function validPseudo(value: unknown): string {
   if (typeof value !== "string") return fail("Pseudo invalide.");
   const pseudo = value.trim().replace(/\s+/g, " ");
@@ -142,7 +156,8 @@ export function validPseudo(value: unknown): string {
 export class SocialService {
   private profiles = new Map<string, Profile>();
   private byIdentity = new Map<string, string>();
-  private byPseudo = new Map<string, string>();
+  /** `handleKey(pseudo, tag)` -> profile id. */
+  private byHandle = new Map<string, string>();
   /** Pending invitations (memory only: lost if the server restarts, they last 5 minutes anyway). */
   private invites = new Map<string, Invite>();
   /** `<identity hash>:<room id>` -> expiry: an accepted invitation opens that table. */
@@ -155,21 +170,42 @@ export class SocialService {
     private now: () => number,
     private newId: () => string,
   ) {
+    const untagged: Profile[] = [];
     for (const [key, value] of kv.list({ prefix: PREFIX })) {
       try {
         const profile = JSON.parse(String(value)) as Profile;
         if (!profile?.id || key !== PREFIX + profile.id) continue;
-        this.index(profile);
+        if (typeof profile.tag !== "string" || this.byHandle.has(handleKey(profile.pseudo, profile.tag))) untagged.push(profile);
+        else this.index(profile);
       } catch {
         // A corrupt row is skipped, never fatal.
       }
+    }
+    // 1.8.0: profiles from 1.7.0 (or a clashing tag) get a free tag, written back once.
+    for (const profile of untagged) {
+      profile.tag = this.freeTag(profile.pseudo);
+      this.index(profile);
+      this.write(profile);
     }
   }
 
   private index(profile: Profile) {
     this.profiles.set(profile.id, profile);
     this.byIdentity.set(profile.idh, profile.id);
-    this.byPseudo.set(normalizePseudo(profile.pseudo), profile.id);
+    this.byHandle.set(handleKey(profile.pseudo, profile.tag), profile.id);
+  }
+
+  /** A tag nobody uses with this name (random; scans when the name is crowded). */
+  freeTag(pseudo: string): string {
+    for (let i = 0; i < 50; i++) {
+      const tag = randomTag();
+      if (!this.byHandle.has(handleKey(pseudo, tag))) return tag;
+    }
+    for (let n = 1; n <= 9999; n++) {
+      const tag = String(n).padStart(4, "0");
+      if (!this.byHandle.has(handleKey(pseudo, tag))) return tag;
+    }
+    return fail("Ce nom est complet : choisis-en un autre.", 409, "tag_taken");
   }
 
   private write(profile: Profile) {
@@ -203,18 +239,27 @@ export class SocialService {
   /** Review 1.7.0: profile creations of the day, per source and in total (memory only). */
   private created = { day: -1, total: 0, bySource: new Map<string, number>() };
 
-  claimPseudo(identity: string | undefined, value: unknown, source?: string): Profile {
+  claimPseudo(identity: string | undefined, value: unknown, source?: string, tagValue?: unknown): Profile {
     if (!identity) fail("Appareil non reconnu : recharge le jeu.", 400);
     const pseudo = validPseudo(value);
-    const key = normalizePseudo(pseudo);
     const mine = this.profileOf(identity);
-    const owner = this.byPseudo.get(key);
-    if (owner && owner !== mine?.id) fail("Ce pseudo est déjà pris.", 409, "pseudo_taken");
+    const ownerOf = (tag: string) => this.byHandle.get(handleKey(pseudo, tag));
+    let tag: string;
+    if (tagValue !== undefined && tagValue !== null && tagValue !== "") {
+      tag = validTag(tagValue);
+      const owner = ownerOf(tag);
+      if (owner && owner !== mine?.id) fail("Ce nom#indicatif est déjà pris.", 409, "tag_taken");
+    } else if (mine && (!ownerOf(mine.tag) || ownerOf(mine.tag) === mine.id)) {
+      tag = mine.tag;
+    } else {
+      tag = this.freeTag(pseudo);
+    }
     if (mine) {
-      this.byPseudo.delete(normalizePseudo(mine.pseudo));
+      this.byHandle.delete(handleKey(mine.pseudo, mine.tag));
       mine.pseudo = pseudo;
+      mine.tag = tag;
       mine.lastSeen = this.now();
-      this.byPseudo.set(key, mine.id);
+      this.byHandle.set(handleKey(pseudo, tag), mine.id);
       this.write(mine);
       return mine;
     }
@@ -231,6 +276,7 @@ export class SocialService {
       id,
       idh: sha256Hex(identity!),
       pseudo,
+      tag,
       friends: [],
       requestsIn: [],
       requestsOut: [],
@@ -268,12 +314,27 @@ export class SocialService {
     if (!b.friends.includes(a.id)) b.friends.push(a.id);
   }
 
-  requestFriend(identity: string | undefined, pseudo: unknown): SocialEvent[] {
+  /** 1.8.0: request by `Nom#1234` (search). */
+  requestFriend(identity: string | undefined, handle: unknown): SocialEvent[] {
     const me = this.me(identity);
-    if (typeof pseudo !== "string" || !pseudo.trim()) fail("Pseudo invalide.");
-    const id = this.byPseudo.get(normalizePseudo(pseudo as string));
+    if (typeof handle !== "string" || !handle.trim()) fail("Indique le nom et l'#indicatif.");
+    const match = /^(.*?)\s*#\s*(\d{4})\s*$/.exec((handle as string).trim());
+    if (!match || !match[1].trim()) return fail("Indique le nom et l'#indicatif.");
+    const id = this.byHandle.get(handleKey(match[1], match[2]));
     const other = id ? this.profiles.get(id) : undefined;
-    if (!other) return fail("Aucun joueur avec ce pseudo.", 404);
+    if (!other) return fail("Aucun joueur avec ce nom#indicatif.", 404);
+    return this.requestTo(me, other);
+  }
+
+  /** 1.8.0: request by public id (the « + » button). */
+  requestFriendById(identity: string | undefined, id: unknown): SocialEvent[] {
+    const me = this.me(identity);
+    const other = typeof id === "string" ? this.profiles.get(id) : undefined;
+    if (!other) return fail("Joueur introuvable.", 404);
+    return this.requestTo(me, other);
+  }
+
+  private requestTo(me: Profile, other: Profile): SocialEvent[] {
     if (other.id === me.id) fail("Tu ne peux pas t'ajouter toi-même.");
     if (me.friends.includes(other.id)) fail(`Tu es déjà ami avec ${other.pseudo}.`, 409);
     if (other.requestsOut.includes(me.id)) {
@@ -403,7 +464,7 @@ export class SocialService {
       const state = presence(p.id);
       const friend = me.friends.includes(p.id);
       const invitable = state === "game" ? false : state === "offline" ? friend && this.reachable(p, false) : p.acceptsInvites;
-      return { id: p.id, pseudo: p.pseudo, state, friend, invitable };
+      return { id: p.id, pseudo: p.pseudo, tag: p.tag, state, friend, invitable };
     };
     const byPseudo = (a: { pseudo: string }, b: { pseudo: string }) => a.pseudo.localeCompare(b.pseudo, "fr");
     const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p);
@@ -416,9 +477,9 @@ export class SocialService {
       .sort(byPseudo)
       .slice(0, MAX_ONLINE_LISTED);
     const offlineFriends = friends.filter((f) => f.state === "offline" && f.invitable);
-    const brief = (p: Profile) => ({ id: p.id, pseudo: p.pseudo });
+    const brief = (p: Profile) => ({ id: p.id, pseudo: p.pseudo, tag: p.tag });
     return {
-      me: { id: me.id, pseudo: me.pseudo, acceptsInvites: me.acceptsInvites, push: { web: me.push.web.length, fcm: me.push.fcm.length } },
+      me: { id: me.id, pseudo: me.pseudo, tag: me.tag, acceptsInvites: me.acceptsInvites, push: { web: me.push.web.length, fcm: me.push.fcm.length } },
       friends,
       online: [...online, ...offlineFriends],
       requestsIn: known(me.requestsIn).map(brief),
@@ -474,7 +535,7 @@ export class SocialService {
     for (const p of gone) {
       this.profiles.delete(p.id);
       this.byIdentity.delete(p.idh);
-      this.byPseudo.delete(normalizePseudo(p.pseudo));
+      this.byHandle.delete(handleKey(p.pseudo, p.tag));
       this.kv.delete(PREFIX + p.id);
     }
     for (const p of this.profiles.values()) {

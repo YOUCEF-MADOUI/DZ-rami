@@ -68,11 +68,11 @@ const view = (s: FakeSocket) => {
 const idOf = (s: FakeSocket) => view(s).me!.id;
 function player(pseudo: string) {
   const s = connect(`identity-${pseudo.toLowerCase().padEnd(16, "x")}`);
-  expect(req(s, { command: "setPseudo", pseudo }).ok).toBe(true);
+  expect(req(s, { command: "setPseudo", pseudo, tag: "0001" }).ok).toBe(true);
   return s;
 }
 function friends(a: FakeSocket, b: FakeSocket) {
-  req(a, { command: "friendRequest", pseudo: view(b).me!.pseudo });
+  req(a, { command: "friendRequest", pseudo: `${view(b).me!.pseudo}#${view(b).me!.tag}` });
   expect(req(b, { command: "friendAnswer", id: idOf(a), accept: true }).ok).toBe(true);
 }
 function table(host: FakeSocket, extra: Record<string, unknown> = {}) {
@@ -229,12 +229,12 @@ describe("social hub (1.7.0)", () => {
   it("a friend request to someone offline is notified, an online one gets a notice", () => {
     const a = player("Amine");
     const b = player("Sofiane");
-    req(a, { command: "friendRequest", pseudo: "Sofiane" });
+    req(a, { command: "friendRequest", pseudo: "Sofiane#0001" });
     expect(b.notices()).toEqual([{ t: "social", notice: expect.objectContaining({ kind: "friendRequest", from: "Amine" }) }]);
     expect(notified).toEqual([]);
     const c = player("Lyes");
     c.token = undefined;
-    req(a, { command: "friendRequest", pseudo: "Lyes" });
+    req(a, { command: "friendRequest", pseudo: "Lyes#0001" });
     expect(notified.map((x) => x.event.kind)).toEqual(["friendRequest"]);
   });
 
