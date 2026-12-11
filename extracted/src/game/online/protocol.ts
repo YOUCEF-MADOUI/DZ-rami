@@ -89,6 +89,8 @@ export interface RoomView extends RoomSummary {
     bot?: { difficulty: "easy" | "normal" | "hard" };
     /** 1.5.0: a robot plays this absent player's seat. */
     standIn?: boolean;
+    /** 1.8.0: public profile id of a human player (never for a robot). */
+    profileId?: string;
   }[];
   /** 1.5.0: absent-player timer of this table, in minutes (0 = off). */
   absentMinutes: number;

@@ -8,6 +8,7 @@ import { OnlineError } from "./errors";
 import { sha256Hex } from "./platform";
 import type { ChatMessage, PresenceState, SocialEventKind, SocialView } from "./social-types";
 import { ChatStore } from "./chat";
+import type { GameConfig } from "../core/types";
 
 export interface ProfileKv {
   get(key: string): unknown;
@@ -122,6 +123,8 @@ export interface InviteRoom {
   capacity: number;
   /** Seated (not a spectator). */
   seated: boolean;
+  /** 1.8.0: shown to the invited player before he accepts. */
+  config: GameConfig;
 }
 
 interface Invite {
@@ -131,6 +134,9 @@ interface Invite {
   roomId: string;
   roomName: string;
   expires: number;
+  config: GameConfig;
+  count: number;
+  capacity: number;
 }
 
 const fail = (message: string, status = 400, code = ""): never => {
@@ -498,7 +504,7 @@ export class SocialService {
     this.lastInvite.set(pair, this.now());
     let id = this.newId();
     while (this.invites.has(id)) id = this.newId();
-    this.invites.set(id, { id, from: me.id, to: target.id, roomId: room.id, roomName: room.name, expires: this.now() + INVITE_MS });
+    this.invites.set(id, { id, from: me.id, to: target.id, roomId: room.id, roomName: room.name, expires: this.now() + INVITE_MS, config: room.config, count: room.count, capacity: room.capacity });
     return [{ to: target.id, kind: "invite", from: me.pseudo, push: friend, inviteId: id, roomName: room.name }];
   }
 
@@ -630,7 +636,16 @@ export class SocialService {
       requestsOut: known(me.requestsOut).map(brief),
       invites: [...this.invites.values()]
         .filter((i) => i.to === me.id)
-        .map((i) => ({ id: i.id, from: this.profiles.get(i.from)?.pseudo ?? "?", roomName: i.roomName, expiresIn: i.expires - this.now() })),
+        .map((i) => ({
+          id: i.id,
+          from: this.profiles.get(i.from)?.pseudo ?? "?",
+          fromTag: this.profiles.get(i.from)?.tag ?? "",
+          roomName: i.roomName,
+          expiresIn: i.expires - this.now(),
+          config: i.config,
+          count: i.count,
+          capacity: i.capacity,
+        })),
       unread: this.chat.unread(me.id).filter((m) => !hidden.has(m.from)),
       blocked: (me.blocked ?? []).map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p).map(brief),
     };

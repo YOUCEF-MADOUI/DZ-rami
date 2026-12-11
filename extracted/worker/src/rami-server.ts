@@ -43,6 +43,7 @@ export class RamiServer extends DurableObject<Env> {
       this.service = new OnlineService(new DoPersistence(ctx.storage), () => Date.now(), {
         pseudoOf: (identity) => this.social.pseudoOf(identity),
         invited: (identity, roomId) => this.social.invited(identity, roomId),
+        profileIdOf: (identity) => this.social.profileOf(identity)?.id,
         onGame: (counts) => this.addGames(counts),
       });
       this.hub = new OnlineHub(this.service, () => ctx.getWebSockets().map((ws) => this.wrap(ws)), this.ledger, {

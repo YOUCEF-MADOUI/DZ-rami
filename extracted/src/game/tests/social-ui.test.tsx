@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { DEFAULT_CONFIG } from '../core/types';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { getAppChannel, setAppChannelFactory } from '../online/app-channel';
@@ -184,7 +185,7 @@ describe('players screen (1.7.0)', () => {
 describe('invite dialog (1.7.0)', () => {
   it('shows the invitation over any screen; accept hands the table to the page', async () => {
     const onJoin = vi.fn();
-    mount(<SocialOverlay onJoin={onJoin} />, { ...EMPTY, me: ME, invites: [{ id: 'i1', from: 'Sofiane', roomName: 'Les cousins', expiresIn: 300000 }] });
+    mount(<SocialOverlay onJoin={onJoin} />, { ...EMPTY, me: ME, invites: [{ id: 'i1', from: 'Sofiane', fromTag: '2222', roomName: 'Les cousins', expiresIn: 300000, config: DEFAULT_CONFIG, count: 1, capacity: 2 }] });
     await flush();
     expect(document.querySelector('[data-invite-dialog]')!.textContent).toContain('Sofiane t’invite à sa table « Les cousins »'.replace('’', "'"));
     channel.answer = (b) => (b.command === 'inviteAnswer' ? { invites: [], roomId: 'room42' } : {});

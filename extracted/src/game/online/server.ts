@@ -236,6 +236,8 @@ export interface ServiceHooks {
   invited?: (identity: string | undefined, roomId: string) => boolean;
   /** 1.7.0 stats: an online game started / a round with robots ended. */
   onGame?: (counts: Record<string, number>) => void;
+  /** 1.8.0: public profile id of a device (the « + » next to a name at the table). */
+  profileIdOf?: (identity: string) => string | undefined;
 }
 
 /** 1.7.0 stats: round won by a human or a robot (tables with robots only). */
@@ -432,7 +434,7 @@ export class OnlineService {
     return session && session.expires >= this.now() ? session.identity : undefined;
   }
   /** 1.7.0: the table of this session, for invitations and presence. */
-  roomOf(token: string): { id: string; name: string; capacity: number; count: number; started: boolean; seated: boolean } | null {
+  roomOf(token: string): { id: string; name: string; capacity: number; count: number; started: boolean; seated: boolean; config: GameConfig } | null {
     const key = sessionKey(token),
       session = this.data.sessions[key];
     if (!session || session.expires < this.now() || !session.roomId) return null;
@@ -445,6 +447,7 @@ export class OnlineService {
       count: room.members.length,
       started: !!room.state && room.state.phase !== "game_end",
       seated: room.members.some((m) => m.session === key && !m.left),
+      config: clone(room.config),
     };
   }
   stream(token: string) {
@@ -563,6 +566,7 @@ export class OnlineService {
           seat: getSeatOrder(room.config.playerCount)[m.slot],
           ...(m.bot ? { bot: { difficulty: m.bot.difficulty } } : {}),
           ...(m.standIn ? { standIn: true } : {}),
+          ...(!m.bot && m.identity && this.hooks.profileIdOf?.(m.identity) ? { profileId: this.hooks.profileIdOf(m.identity) } : {}),
         })),
         absentMinutes: room.absentMinutes ?? 0,
         absentReplace: room.absentReplace ?? "host",

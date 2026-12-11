@@ -1,4 +1,5 @@
 /** 1.7.0 social view: client-safe types (no server code). */
+import type { GameConfig } from "../core/types";
 
 export type PresenceState = "online" | "solo" | "lobby" | "game" | "offline";
 /** What the app is doing, sent with the heartbeat. */
@@ -24,6 +25,11 @@ export interface SocialInvite {
   roomName: string;
   /** Milliseconds left. */
   expiresIn: number;
+  /** 1.8.0: the inviter's tag, and the table as it was when invited. */
+  fromTag: string;
+  config: GameConfig;
+  count: number;
+  capacity: number;
 }
 
 export interface SocialView {
