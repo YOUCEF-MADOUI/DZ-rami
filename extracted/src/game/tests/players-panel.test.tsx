@@ -178,4 +178,18 @@ describe('players panel (1.8.0)', () => {
     await click($('[data-create-table]'));
     expect(createdTable).toBe(1);
   });
+
+  it('never opens the connection itself before the app does', async () => {
+    let created = 0;
+    setAppChannelFactory(() => {
+      created++;
+      return new FakeChannel() as unknown as OnlineChannel;
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(<SocialProvider><PlayersPanel /></SocialProvider>));
+    await flush();
+    expect(created).toBe(0);
+  });
 });

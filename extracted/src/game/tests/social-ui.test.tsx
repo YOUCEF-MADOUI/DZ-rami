@@ -131,7 +131,7 @@ describe('invite dialog (1.7.0)', () => {
     const onJoin = vi.fn();
     mount(<SocialOverlay onJoin={onJoin} />, { ...EMPTY, me: ME, invites: [{ id: 'i1', from: 'Sofiane', fromTag: '2222', roomName: 'Les cousins', expiresIn: 300000, config: DEFAULT_CONFIG, count: 1, capacity: 2 }] });
     await flush();
-    expect(document.querySelector('[data-invite-dialog]')!.textContent).toContain('Sofiane t’invite à sa table « Les cousins »'.replace('’', "'"));
+    expect(document.querySelector('[data-invite-dialog]')!.textContent).toContain('Sofiane#2222 t’invite à sa table « Les cousins »'.replace('’', "'"));
     channel.answer = (b) => (b.command === 'inviteAnswer' ? { invites: [], roomId: 'room42' } : {});
     fireEvent.click(document.querySelector('[data-accept-invite]')!);
     await flush();

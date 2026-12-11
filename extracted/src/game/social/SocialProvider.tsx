@@ -240,12 +240,19 @@ export function useSocial(): SocialContextValue {
   return value;
 }
 
+/** Same, or null outside the provider (screens also mounted alone, e.g. in tests). */
+export function useOptionalSocial(): SocialContextValue | null {
+  return useContext(SocialContext);
+}
+
 /** Refreshes the social view every `ms` while mounted (players screen open). */
-export function useSocialPolling(ms = 10_000): void {
+export function useSocialPolling(ms = 10_000, enabled = true): void {
   const { refresh } = useSocial();
   useEffect(() => {
+    // 1.8.0: off until the app opened the connection (the panel lives on the menu from the start).
+    if (!enabled) return;
     refresh();
     const every = window.setInterval(refresh, ms);
     return () => window.clearInterval(every);
-  }, [refresh, ms]);
+  }, [refresh, ms, enabled]);
 }

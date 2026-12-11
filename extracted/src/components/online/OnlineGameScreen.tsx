@@ -1,4 +1,5 @@
 "use client";
+import SeatAddFriend from "@/components/social/SeatAddFriend";
 import { useEffect, useState, type CSSProperties } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
@@ -577,6 +578,9 @@ export default function OnlineGameScreen({
                       {voice?.speaking(p.id) && <span data-voice-speaking aria-label="parle">🔊</span>}
                       {p.status === "opened" ? "✓" : ""}
                     </button>
+                    {!p.isAI && p.id !== room.viewerId && (
+                      <SeatAddFriend profileId={room.members.find((x) => x.playerId === p.id)?.profileId} name={p.name} />
+                    )}
                     <span className="text-[9px]">
                       {(() => {
                         const m = room.members.find((x) => x.playerId === p.id);

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useSocial } from "@/game/social/SocialProvider";
+import RoomRulesSummary from "@/components/online/RoomRulesSummary";
+import { MODE_LABEL } from "@/game/core/variants";
 
 /**
  * 1.7.0: invitation dialog and short social messages, above every screen
@@ -45,13 +47,24 @@ export default function SocialOverlay({ onJoin }: { onJoin: (roomId: string) => 
     <>
       {invite && (
         <div data-invite-dialog role="dialog" aria-modal="true" aria-labelledby="invite-title" className="fixed inset-0 z-[55] flex items-center justify-center bg-slate-950/80 p-6">
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900 p-5 text-white shadow-xl">
+          <div className="flex max-h-full w-full max-w-sm flex-col rounded-2xl bg-slate-900 p-5 text-white shadow-xl">
             <h2 id="invite-title" className="mb-2 text-lg font-bold text-amber-400">
               Invitation
             </h2>
-            <p className="mb-4">
-              <strong>{invite.from}</strong> t&apos;invite à sa table « {invite.roomName} ».
+            <p className="mb-2">
+              <strong>
+                {invite.from}
+                <span className="font-normal text-slate-400">#{invite.fromTag}</span>
+              </strong>{" "}
+              t&apos;invite à sa table « {invite.roomName} ».
             </p>
+            <p data-invite-mode className="mb-2 text-sm text-slate-200">
+              {invite.config.variant === "teams" ? "2 contre 2" : "Rami classique"}
+              {invite.config.mode && <> · {MODE_LABEL[invite.config.mode]}</>} · places {invite.count}/{invite.capacity}
+            </p>
+            <div className="mb-4 min-h-0 overflow-y-auto">
+              <RoomRulesSummary config={invite.config} />
+            </div>
             {error && (
               <p role="alert" className="mb-2 text-sm text-red-300">
                 {error}
@@ -59,7 +72,7 @@ export default function SocialOverlay({ onJoin }: { onJoin: (roomId: string) => 
             )}
             <div className="flex gap-2">
               <button data-accept-invite disabled={busy} onClick={() => answer(true)} className="btn-primary flex-1 py-2">
-                Accepter
+                Rejoindre
               </button>
               <button data-decline-invite disabled={busy} onClick={() => answer(false)} className="btn-secondary flex-1 py-2">
                 Refuser

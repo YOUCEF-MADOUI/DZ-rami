@@ -61,7 +61,7 @@ export default function PlayersPanel({
     setOwnOpen(next);
     onExpandedChange?.(next);
   };
-  useSocialPolling(open ? 10_000 : 30_000);
+  useSocialPolling(open ? 10_000 : 30_000, Boolean(view?.me));
 
   const [tab, setTab] = useState<Tab>("liste");
   const [chatWith, setChatWith] = useState<string | null>(null);

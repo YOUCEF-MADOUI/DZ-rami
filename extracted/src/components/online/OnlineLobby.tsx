@@ -14,6 +14,8 @@ import {
 import GameRulesFields from "../rules/GameRulesFields";
 import { MODE_LABEL, applyMode } from "@/game/core/variants";
 import OnlineGameScreen from "./OnlineGameScreen";
+import RoomRulesSummary from "./RoomRulesSummary";
+import InviteList from "./InviteList";
 interface Props {
   config: GameConfig;
   onBack: () => void;
@@ -390,65 +392,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
               <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
                 Règles de la table (définies par le créateur)
               </h4>
-              <div
-                className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300"
-                data-room-rules-summary
-              >
-                <ul className="space-y-1">
-                  <li>
-                    Mode :{" "}
-                    {room.config.variant === "teams"
-                      ? "2 contre 2"
-                      : "Rami classique"}{" "}
-                    · {room.config.playerCount} joueurs
-                  </li>
-                  <li>
-                    CHOP obligatoire :{" "}
-                    {room.config.chopObligatoire ? "oui" : "non"}
-                  </li>
-                  <li>
-                    CHOP uniquement pour ouverture :{" "}
-                    {room.config.chopSeulementOuverture ? "oui" : "non"}
-                  </li>
-                  <li>
-                    Carte CHOP obligatoire à jouer :{" "}
-                    {room.config.chopCarteObligatoireAJouer ? "oui" : "non"}
-                  </li>
-                  <li>
-                    Tierce obligatoire :{" "}
-                    {room.config.tierceObligatoire ? "oui" : "non"}
-                  </li>
-                  <li>
-                    Carré retiré par :{" "}
-                    {room.config.carreResponsable === "detenteur"
-                      ? "le détenteur"
-                      : "le compléteur"}
-                  </li>
-                  <li>
-                    Malus CHOP ouverture : {room.config.malusChopOuverture} ·
-                    joueur ouvert :{" "}
-                    {room.config.malusChopJoueurOuvertActif
-                      ? room.config.malusChopJoueurOuvert
-                      : "désactivé"}
-                  </li>
-                  <li>
-                    RS {room.config.rsScorePerCard}/carte · RJ{" "}
-                    {room.config.rjScorePerCard}/carte · non ouvert RS{" "}
-                    {room.config.rsNonOpenedPenalty} / RJ{" "}
-                    {room.config.rjNonOpenedPenalty}
-                  </li>
-                  <li>
-                    Pénalités : standard {room.config.faultePenalty} · Joker{" "}
-                    {room.config.faulteJokerPenalty} · défausse jouable{" "}
-                    {room.config.playableDiscardPenalty} · carré non récupéré{" "}
-                    {room.config.carreNotRecoveredPenalty}
-                  </li>
-                  <li>
-                    Cycles max : {room.config.maxCycles} · limite de points :{" "}
-                    {room.config.targetScore ?? 0}
-                  </li>
-                </ul>
-              </div>
+              <RoomRulesSummary config={room.config} />
               <details className="mt-2">
                 <summary className="text-xs text-amber-300 cursor-pointer">
                   Voir le détail complet en lecture seule
@@ -462,6 +406,8 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                 </div>
               </details>
             </div>
+            {/* 1.8.0: seated at a table not started with a free seat: invite players online. */}
+            {room.viewerRole !== "spectator" && !room.game && room.count < room.capacity && <InviteList />}
             <div className="space-y-3" data-room-actions>
               {room.viewerRole === "spectator" ? (
                 <>
