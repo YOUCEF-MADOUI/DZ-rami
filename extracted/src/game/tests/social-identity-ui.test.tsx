@@ -82,6 +82,14 @@ describe('identity (1.8.0)', () => {
     expect(channel.sent).toContainEqual({ command: 'setAvatar', index: 5 });
   });
 
+  it('review: without a choice the server keeps its avatar (derived from the id)', async () => {
+    await mount(<PseudoGate />, EMPTY_SOCIAL, (b) => (b.command === 'suggestTag' ? { tag: '4821' } : {}));
+    type(document.querySelector('[data-pseudo-input]')!, 'Yacine');
+    click(document.querySelector('[data-pseudo-gate] button[type="submit"]'));
+    await flush();
+    expect(channel.sent.some((b) => b.command === 'setAvatar')).toBe(false);
+  });
+
   it('🎲 draws another tag; a taken name#tag is shown', async () => {
     let n = 0;
     await mount(<PseudoGate />, EMPTY_SOCIAL, (b) => {

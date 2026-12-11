@@ -12,6 +12,14 @@ const PREFIX = "chat:";
 export const MAX_CHAT_CHARS = 500;
 export const MAX_UNREAD_PER_SENDER = 50;
 export const CHAT_KEEP_MS = 7 * 86_400_000;
+/**
+ * Review 1.8.0: each message costs 2 storage writes (stored, then deleted on
+ * read) out of the free 100 000 a day shared with the games. Budgets per UTC
+ * day, kept in memory (a restart only gives a little more).
+ */
+export const CHAT_DAILY_PER_SENDER = 200;
+export const CHAT_DAILY_TOTAL = 10_000;
+const DAY_MS = 86_400_000;
 
 const fail = (message: string, status = 400): never => {
   throw new OnlineError(message, status, "");
@@ -20,11 +28,15 @@ const fail = (message: string, status = 400): never => {
 export class ChatStore {
   /** Receiver id -> unread messages, oldest first. */
   private inbox = new Map<string, ChatMessage[]>();
+  private day = -1;
+  private sentToday = new Map<string, number>();
+  private totalToday = 0;
 
   constructor(
     private kv: ProfileKv,
     private now: () => number,
     private newId: () => string,
+    private dailyTotal = CHAT_DAILY_TOTAL,
   ) {
     for (const [key, value] of kv.list({ prefix: PREFIX })) {
       try {
@@ -55,6 +67,17 @@ export class ChatStore {
     if (body.length > MAX_CHAT_CHARS) fail(`Message trop long (${MAX_CHAT_CHARS} caractères au plus).`);
     const waiting = (this.inbox.get(to) ?? []).filter((m) => m.from === from).length;
     if (waiting >= MAX_UNREAD_PER_SENDER) fail("Trop de messages non lus : attends une réponse.", 429);
+    const day = Math.floor(this.now() / DAY_MS);
+    if (day !== this.day) {
+      this.day = day;
+      this.sentToday.clear();
+      this.totalToday = 0;
+    }
+    const mine = this.sentToday.get(from) ?? 0;
+    if (mine >= CHAT_DAILY_PER_SENDER) fail("Tu as envoyé beaucoup de messages aujourd'hui : réessaie demain.", 429);
+    if (this.totalToday >= this.dailyTotal) fail("Le chat est saturé pour aujourd'hui : réessaie demain.", 429);
+    this.sentToday.set(from, mine + 1);
+    this.totalToday++;
     let id = this.newId();
     while ((this.inbox.get(to) ?? []).some((m) => m.id === id)) id = this.newId();
     const message: ChatMessage = { id, from, to, text: cleanText(body), at: this.now() };

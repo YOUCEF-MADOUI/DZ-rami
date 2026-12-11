@@ -41,6 +41,8 @@ export interface SocialView {
   invites: SocialInvite[];
   /** 1.8.0: messages waiting for this player (deleted once he reads them). */
   unread: ChatMessage[];
+  /** Review 1.8.0: the senders of `unread` (optional: older servers). */
+  senders?: SocialPerson[];
   /** 1.8.0: players this one blocked. */
   blocked: { id: string; pseudo: string; tag: string }[];
 }
@@ -65,8 +67,19 @@ export interface SocialNotice {
   accepted?: boolean;
   /** 1.8.0 chat: sender (or reader) id, the message, the ids read. */
   fromId?: string;
+  /** Review 1.8.0: the sender's tag and avatar (chat). */
+  fromTag?: string;
+  fromAvatar?: number;
   message?: ChatMessage;
   readIds?: string[];
+}
+
+/** Review 1.8.0: who wrote an unread message (may be in none of the lists). */
+export interface SocialPerson {
+  id: string;
+  pseudo: string;
+  tag: string;
+  avatar: number;
 }
 
 export const EMPTY_SOCIAL: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [], unread: [], blocked: [] };

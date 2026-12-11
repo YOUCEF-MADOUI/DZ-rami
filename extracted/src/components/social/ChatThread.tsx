@@ -7,7 +7,8 @@ const MAX = 500;
 
 /** 1.8.0: one conversation. Messages leave the server once read; the thread lives until the app closes. */
 export default function ChatThread({ id, name, tag, avatar, photoRev, onBack }: { id: string; name: string; tag?: string; avatar: number; photoRev?: number; onBack: () => void }) {
-  const { threads, sendMessage, openThread } = useSocial();
+  const { threads, sendMessage, openThread, command } = useSocial();
+  const [notice, setNotice] = useState("");
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +38,18 @@ export default function ChatThread({ id, name, tag, avatar, photoRev, onBack }: 
     }
   };
 
+  const act = async (body: Record<string, unknown>, done: string, leave = false) => {
+    setError("");
+    setNotice("");
+    try {
+      await command(body);
+      if (leave) onBack();
+      else setNotice(done);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Action impossible.");
+    }
+  };
+
   const lastMine = [...lines].reverse().find((l) => l.mine);
   return (
     <div data-chat-thread className="flex min-h-0 flex-1 flex-col gap-2">
@@ -45,11 +58,19 @@ export default function ChatThread({ id, name, tag, avatar, photoRev, onBack }: 
           ←
         </button>
         <Avatar id={id} avatar={avatar} photoRev={photoRev} size={28} />
-        <strong className="truncate">
+        <strong className="min-w-0 flex-1 truncate">
           {name}
           {tag && <span className="font-normal text-slate-500">#{tag}</span>}
         </strong>
+        {/* Review 1.8.0: report or block from the conversation (the writer may be in no list). */}
+        <button type="button" data-thread-report onClick={() => act({ command: "report", id, text: [...lines].reverse().find((l) => !l.mine)?.text ?? "" }, "Signalement envoyé. Merci.")} aria-label={`Signaler ${name}`} title="Signaler" className="rounded bg-slate-800 px-2 py-1 text-sm">
+          🚩
+        </button>
+        <button type="button" data-thread-block onClick={() => window.confirm(`Bloquer ${name} ? Il ne pourra plus t'écrire ni t'inviter.`) && act({ command: "block", id }, "", true)} aria-label={`Bloquer ${name}`} title="Bloquer" className="rounded bg-slate-800 px-2 py-1 text-sm">
+          ⛔
+        </button>
       </header>
+      {notice && <p role="status" className="text-xs text-emerald-300">{notice}</p>}
       <p className="text-center text-[11px] text-slate-500">Les messages disparaissent une fois lus.</p>
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
         {lines.length === 0 && <p className="text-center text-sm text-slate-500">Écris le premier message.</p>}

@@ -20,7 +20,8 @@ export function PseudoForm({ initial = { pseudo: "" }, submitLabel, onDone }: { 
   const { command, photoOf } = useSocial();
   const [pseudo, setPseudo] = useState(initial.pseudo);
   const [tag, setTag] = useState(initial.tag ?? "");
-  const [avatar, setAvatar] = useState(initial.avatar ?? 0);
+  // Review 1.8.0: no choice at first launch: the server keeps its avatar derived from the id.
+  const [avatar, setAvatar] = useState<number | null>(initial.avatar ?? null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [error, setError] = useState("");
@@ -61,7 +62,7 @@ export function PseudoForm({ initial = { pseudo: "" }, submitLabel, onDone }: { 
     setError("");
     try {
       await command({ command: "setPseudo", pseudo, tag });
-      if (avatar !== initial.avatar) await command({ command: "setAvatar", index: avatar });
+      if (avatar !== null && avatar !== initial.avatar) await command({ command: "setAvatar", index: avatar });
       if (photo) await command({ command: "setPhoto", data: photo });
       else if (removePhoto) await command({ command: "clearPhoto" });
       onDone?.();

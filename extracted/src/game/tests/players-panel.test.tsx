@@ -192,4 +192,29 @@ describe('players panel (1.8.0)', () => {
     await flush();
     expect(created).toBe(0);
   });
+
+  it('review: a stranger in none of the lists keeps his name, and the thread can block or report him', async () => {
+    await mount();
+    await open();
+    channel.emit({ kind: 'chat', from: 'Rachid', fromId: 'p9', fromTag: '6666', fromAvatar: 4, message: { id: 'm5', from: 'p9', to: 'p1', text: 'pénible', at: 1 } });
+    await flush();
+    await click($('[role="tab"][data-tab="messages"]'));
+    expect($('[data-conversation="p9"]')?.textContent).toContain('Rachid');
+    await click($('[data-conversation="p9"]'));
+    expect($('[data-chat-thread] header')?.textContent).toContain('Rachid#6666');
+    await click($('[data-chat-thread] [data-thread-report]'));
+    expect(channel.sent).toContainEqual({ command: 'report', id: 'p9', text: 'pénible' });
+    const confirm = window.confirm;
+    window.confirm = () => true;
+    await click($('[data-chat-thread] [data-thread-block]'));
+    window.confirm = confirm;
+    expect(channel.sent).toContainEqual({ command: 'block', id: 'p9' });
+  });
+
+  it('review: senders of unread messages come with the view', async () => {
+    await mount({ ...VIEW, unread: [{ id: 'm7', from: 'p9', to: 'p1', text: 'coucou', at: 1 }], senders: [{ id: 'p9', pseudo: 'Rachid', tag: '6666', avatar: 4 }] });
+    await open();
+    await click($('[role="tab"][data-tab="messages"]'));
+    expect($('[data-conversation="p9"]')?.textContent).toContain('Rachid');
+  });
 });

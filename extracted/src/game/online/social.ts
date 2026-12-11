@@ -81,6 +81,9 @@ export interface SocialEvent {
   accepted?: boolean;
   /** 1.8.0 chat. */
   fromId?: string;
+  /** Review 1.8.0: who wrote, for a sender in none of the receiver's lists. */
+  fromTag?: string;
+  fromAvatar?: number;
   message?: ChatMessage;
   readIds?: string[];
 }
@@ -329,6 +332,7 @@ export class SocialService {
   setAvatar(identity: string | undefined, index: unknown) {
     const me = this.me(identity);
     if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= AVATAR_COUNT) fail("Avatar invalide.");
+    if (me.avatar === index) return;
     me.avatar = index as number;
     this.write(me);
   }
@@ -594,7 +598,7 @@ export class SocialService {
     if (!friend && this.muted(me.id)) fail("Tu ne peux plus écrire aux inconnus pour le moment.", 403);
     if (!friend && presence(target.id) === "offline") fail("Ce joueur n'est plus en ligne.", 409);
     const message = this.chat.send(me.id, target.id, text);
-    return [{ to: target.id, kind: "chat", from: me.pseudo, fromId: me.id, message, push: friend }];
+    return [{ to: target.id, kind: "chat", from: me.pseudo, fromId: me.id, fromTag: me.tag, fromAvatar: me.avatar, message, push: friend }];
   }
 
   /** Read receipt: deletes the caller's listed messages and tells each sender. */
@@ -617,6 +621,7 @@ export class SocialService {
     };
     const byPseudo = (a: { pseudo: string }, b: { pseudo: string }) => a.pseudo.localeCompare(b.pseudo, "fr");
     const hidden = new Set(me.blocked ?? []);
+    const unread = this.chat.unread(me.id).filter((m) => !hidden.has(m.from));
     const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p && !hidden.has(p.id));
     const friends = known(me.friends).map(entry).sort(byPseudo);
     const live = new Set<string>();
@@ -646,7 +651,11 @@ export class SocialService {
           count: i.count,
           capacity: i.capacity,
         })),
-      unread: this.chat.unread(me.id).filter((m) => !hidden.has(m.from)),
+      unread,
+      senders: [...new Set(unread.map((m) => m.from))].flatMap((id) => {
+        const p = this.profiles.get(id);
+        return p ? [{ id: p.id, pseudo: p.pseudo, tag: p.tag, avatar: p.avatar }] : [];
+      }),
       blocked: (me.blocked ?? []).map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p).map(brief),
     };
   }

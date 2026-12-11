@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getAppChannel, onAppChannelChange, peekAppChannel } from "../online/app-channel";
 import type { OnlineChannel } from "../online/channel";
-import type { ChatMessage, SocialNotice, SocialView } from "../online/social-types";
+import type { ChatMessage, SocialNotice, SocialPerson, SocialView } from "../online/social-types";
 
 export interface SocialToast {
   id: number;
@@ -40,6 +40,8 @@ interface SocialContextValue {
   /** Photo of a friend (or mine), loaded once per version. */
   photoOf: (id: string, rev?: number) => string | undefined;
   counts: { friendsOnline: number; strangersOnline: number };
+  /** Review 1.8.0: name, tag, avatar of anyone who wrote (even outside the lists). */
+  people: Record<string, SocialPerson>;
 }
 
 const SocialContext = createContext<SocialContextValue | null>(null);
@@ -124,6 +126,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     if (view?.unread?.length) receive(view.unread);
   }, [view, receive]);
 
+  const [heard, setHeard] = useState<Record<string, SocialPerson>>({});
+  const remember = useCallback((list: SocialPerson[]) => {
+    if (list.length) setHeard((old) => ({ ...old, ...Object.fromEntries(list.map((p) => [p.id, p])) }));
+  }, []);
+  const people = useMemo(() => ({ ...heard, ...Object.fromEntries((view?.senders ?? []).map((p) => [p.id, p])) }), [heard, view]);
+
   const openThread = useCallback(
     (id: string | null) => {
       openRef.current = id;
@@ -200,6 +208,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         }),
         channel.onSocial((notice) => {
           if (notice.kind === "chat" && notice.message) {
+            if (notice.fromId) remember([{ id: notice.fromId, pseudo: notice.from, tag: notice.fromTag ?? "", avatar: notice.fromAvatar ?? 0 }]);
             receive([notice.message]);
             return;
           }
@@ -224,12 +233,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       offs.forEach((off) => off());
       offChange();
     };
-  }, [refresh, receive]);
+  }, [refresh, receive, remember]);
 
   const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
   const value = useMemo(
-    () => ({ view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts }),
-    [view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts],
+    () => ({ view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people }),
+    [view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people],
   );
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }

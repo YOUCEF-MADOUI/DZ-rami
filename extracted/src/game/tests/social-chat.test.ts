@@ -2,6 +2,7 @@
 // 1.8.0: two-person chat whose messages are deleted from the server once read.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryProfileKv, SocialService } from '../online/social';
+import { CHAT_DAILY_PER_SENDER, ChatStore } from '../online/chat';
 import { cleanText } from '../online/word-filter';
 import { OnlineService } from '../online/server';
 import { MemoryPersistence } from '../online/store';
@@ -213,5 +214,51 @@ describe('block and report (1.8.0)', () => {
     time += 30 * DAY + 1000;
     social.prune();
     expect([...kv.rows.keys()].filter((k) => k.startsWith('report:'))).toEqual([]);
+  });
+
+  it('review: the rate limit follows the profile, not the session', () => {
+    const a = player('Amine', '1111');
+    const b = player('Karim', '2222');
+    for (let i = 0; i < 10; i++) req(a, { command: 'chatSend', to: idOf(b), text: `m${i}` });
+    // Same identity, new session: still 10 a minute for this profile.
+    const again = new FakeSocket();
+    sockets.push(again);
+    hub.message(again, JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, identity: 'identity-aminexxxxxxxxxxx' }));
+    expect((req(again, { command: 'chatSend', to: idOf(b), text: 'encore' }) as { status: number }).status).toBe(429);
+  });
+
+  it('review: a daily chat budget per sender and for the whole server (free write quota)', () => {
+    const a = player('Amine', '1111');
+    const b = player('Karim', '2222');
+    const aId = idOf(a), bId = idOf(b);
+    for (let i = 0; i < CHAT_DAILY_PER_SENDER; i++) {
+      social.chat.send(aId, bId, `m${i}`);
+      social.chat.read(bId, social.chat.unread(bId).map((m) => m.id));
+    }
+    expect(() => social.chat.send(aId, bId, 'de trop')).toThrow("Tu as envoyé beaucoup de messages aujourd'hui");
+    time += DAY;
+    expect(social.chat.send(aId, bId, 'nouveau jour').text).toBe('nouveau jour');
+    const store = new ChatStore(new MemoryProfileKv(), () => time, (() => { let k = 0; return () => `m${++k}`; })(), 3);
+    store.send('x', 'y', '1');
+    store.send('z', 'y', '2');
+    store.send('w', 'y', '3');
+    expect(() => store.send('v', 'y', '4')).toThrow("Le chat est saturé pour aujourd'hui");
+  });
+
+  it("review: the sender's name, tag and avatar travel with the message and the unread list", () => {
+    const a = player('Amine', '1111');
+    const b = player('Karim', '2222');
+    req(a, { command: 'setAvatar', index: 7 });
+    req(a, { command: 'chatSend', to: idOf(b), text: 'Salam' });
+    expect(b.notices('chat')[0]).toMatchObject({ from: 'Amine', fromTag: '1111', fromAvatar: 7 });
+    expect(me(b).senders).toEqual([{ id: idOf(a), pseudo: 'Amine', tag: '1111', avatar: 7 }]);
+  });
+
+  it('review: choosing the same avatar again writes nothing', () => {
+    const a = player('Amine', '1111');
+    req(a, { command: 'setAvatar', index: 4 });
+    const before = kv.writes;
+    req(a, { command: 'setAvatar', index: 4 });
+    expect(kv.writes).toBe(before);
   });
 });

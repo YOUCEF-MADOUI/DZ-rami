@@ -49,7 +49,7 @@ export default function PlayersPanel({
   onCreateTable?: () => void;
   notifications?: ReactNode;
 }) {
-  const { view, command, threads, unreadCount, counts } = useSocial();
+  const { view, command, threads, unreadCount, counts, people } = useSocial();
   const [ownOpen, setOwnOpen] = useState(() => !readFolded());
   const open = expanded ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -199,7 +199,9 @@ export default function PlayersPanel({
     );
 
   const conversations = Object.keys(threads).sort((a, b) => unreadCount(b) - unreadCount(a));
-  const chatEntry = chatWith ? everyone.get(chatWith) : undefined;
+  // Review 1.8.0: someone in none of the lists still has a name (he wrote).
+  const who = (id: string): { pseudo: string; tag?: string; avatar: number; photoRev?: number } | undefined => everyone.get(id) ?? people[id];
+  const chatEntry = chatWith ? who(chatWith) : undefined;
   const tabs: [Tab, string][] = [
     ["liste", "👥"],
     ["messages", unreadCount() ? `💬 ${unreadCount()}` : "💬"],
@@ -306,7 +308,7 @@ export default function PlayersPanel({
           <ul data-conversations className="min-h-0 flex-1 space-y-1 overflow-y-auto">
             {conversations.length === 0 && <li className="px-2 py-6 text-center text-sm text-slate-400">Aucune conversation. Touche ⋯ puis « Écrire » à côté d&apos;un joueur.</li>}
             {conversations.map((id) => {
-              const e = everyone.get(id);
+              const e = who(id);
               const last = threads[id]?.at(-1);
               return (
                 <li key={id}>

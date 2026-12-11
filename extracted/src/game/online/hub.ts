@@ -141,6 +141,8 @@ export class OnlineHub {
         ...(event.roomName ? { roomName: event.roomName } : {}),
         ...(event.accepted !== undefined ? { accepted: event.accepted } : {}),
         ...(event.fromId ? { fromId: event.fromId } : {}),
+        ...(event.fromTag ? { fromTag: event.fromTag } : {}),
+        ...(event.fromAvatar !== undefined ? { fromAvatar: event.fromAvatar } : {}),
         ...(event.message ? { message: event.message } : {}),
         ...(event.readIds ? { readIds: event.readIds } : {}),
       };
@@ -181,7 +183,8 @@ export class OnlineHub {
         extra = { photo: social.photo(identity, body.id) };
         break;
       case "chatSend":
-        this.service.rate(`chat:${token}`, CHAT_PER_MINUTE);
+        // Review 1.8.0: per profile (a new session does not reset it).
+        this.service.rate(`chat:${social.profileOf(identity)?.id ?? token}`, CHAT_PER_MINUTE);
         events = social.sendMessage(identity, body.to, body.text, presence);
         extra = { sent: events[0]?.message };
         break;
