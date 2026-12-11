@@ -183,6 +183,7 @@ export class OnlineHub {
       case "chatSend":
         this.service.rate(`chat:${token}`, CHAT_PER_MINUTE);
         events = social.sendMessage(identity, body.to, body.text, presence);
+        extra = { sent: events[0]?.message };
         break;
       case "chatRead":
         events = social.readMessages(identity, body.ids);
