@@ -10,7 +10,7 @@ import SocialOverlay from '../../components/social/SocialOverlay';
 import type { SocialNotice, SocialView } from '../online/social-types';
 
 const EMPTY: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [] };
-const ME = { id: 'p1', pseudo: 'Amine', tag: '1111', acceptsInvites: true, push: { web: 0, fcm: 0 } };
+const ME = { id: 'p1', pseudo: 'Amine', tag: '1111', avatar: 0, acceptsInvites: true, push: { web: 0, fcm: 0 } };
 
 class FakeChannel {
   view: SocialView = EMPTY;
@@ -128,10 +128,10 @@ describe('players screen (1.7.0)', () => {
     ...EMPTY,
     me: ME,
     friends: [
-      { id: 'p2', pseudo: 'Sofiane', tag: '2222', state: 'solo', friend: true, invitable: true },
-      { id: 'p3', pseudo: 'Lyes', tag: '3333', state: 'offline', friend: true, invitable: false },
+      { id: 'p2', pseudo: 'Sofiane', tag: '2222', avatar: 1, state: 'solo', friend: true, invitable: true },
+      { id: 'p3', pseudo: 'Lyes', tag: '3333', avatar: 2, state: 'offline', friend: true, invitable: false },
     ],
-    online: [{ id: 'p4', pseudo: 'Karim', tag: '4444', state: 'lobby', friend: false, invitable: true }],
+    online: [{ id: 'p4', pseudo: 'Karim', tag: '4444', avatar: 3, state: 'lobby', friend: false, invitable: true }],
     requestsIn: [{ id: 'p5', pseudo: 'Nadia', tag: '5555' }],
   };
 

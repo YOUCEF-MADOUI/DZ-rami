@@ -44,6 +44,8 @@ const MAX_RTC_BYTES = 8192;
 const SOCIAL_PER_MINUTE = 40;
 const SOCIAL_READS_PER_MINUTE = 30;
 const INVITES_PER_MINUTE = 10;
+/** 1.8.0: photo reads per session per minute (friends list thumbnails). */
+const PHOTOS_PER_MINUTE = 60;
 const SOCIAL_COMMANDS = new Set([
   "social",
   "setPseudo",
@@ -51,6 +53,10 @@ const SOCIAL_COMMANDS = new Set([
   "friendRequest",
   "friendRequestId",
   "suggestTag",
+  "setAvatar",
+  "setPhoto",
+  "clearPhoto",
+  "photo",
   "friendAnswer",
   "friendCancel",
   "friendRemove",
@@ -141,6 +147,7 @@ export class OnlineHub {
     const command = body.command as string;
     // Review 1.7.0: the read is limited too (the client polls every 10 s).
     if (command === "social") this.service.rate(`social-read:${token}`, SOCIAL_READS_PER_MINUTE);
+    else if (command === "photo") this.service.rate(`photo:${token}`, PHOTOS_PER_MINUTE);
     else this.service.rate(`social:${token}`, SOCIAL_PER_MINUTE);
     const identity = this.service.identityOf(token);
     const { sockets: presentSockets, states } = this.presence();
@@ -150,6 +157,18 @@ export class OnlineHub {
     switch (command) {
       case "setPseudo":
         social.claimPseudo(identity, body.pseudo, ip ?? `session:${token}`, body.tag);
+        break;
+      case "setAvatar":
+        social.setAvatar(identity, body.index);
+        break;
+      case "setPhoto":
+        social.setPhoto(identity, body.data);
+        break;
+      case "clearPhoto":
+        social.clearPhoto(identity);
+        break;
+      case "photo":
+        extra = { photo: social.photo(identity, body.id) };
         break;
       case "suggestTag":
         extra = { tag: social.freeTag(typeof body.pseudo === "string" && body.pseudo.trim() ? body.pseudo : "joueur") };

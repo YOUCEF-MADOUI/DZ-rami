@@ -47,6 +47,10 @@ export interface Profile {
   pseudo: string;
   /** 1.8.0: 4 digits; the pair normalized name + tag is unique. */
   tag: string;
+  /** 1.8.0: drawn avatar, 0-11. */
+  avatar: number;
+  /** 1.8.0: photo version (row `photo:<id>`); absent = no photo. */
+  photoRev?: number;
   friends: string[];
   requestsIn: string[];
   requestsOut: string[];
@@ -142,6 +146,15 @@ function validTag(value: unknown): string {
   return (value as string).trim();
 }
 
+export const AVATAR_COUNT = 12;
+export const MAX_PHOTO_CHARS = 24_000;
+const PHOTO_PREFIX = "photo:";
+const PHOTO_PATTERN = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
+const defaultAvatar = (id: string) => {
+  const n = parseInt(id, 16);
+  return Number.isFinite(n) ? n % AVATAR_COUNT : 0;
+};
+
 const randomTag = () => String(1 + Math.floor(Math.random() * 9999)).padStart(4, "0");
 
 export function validPseudo(value: unknown): string {
@@ -190,6 +203,7 @@ export class SocialService {
   }
 
   private index(profile: Profile) {
+    if (!Number.isInteger(profile.avatar)) profile.avatar = defaultAvatar(profile.id);
     this.profiles.set(profile.id, profile);
     this.byIdentity.set(profile.idh, profile.id);
     this.byHandle.set(handleKey(profile.pseudo, profile.tag), profile.id);
@@ -277,6 +291,7 @@ export class SocialService {
       idh: sha256Hex(identity!),
       pseudo,
       tag,
+      avatar: defaultAvatar(id),
       friends: [],
       requestsIn: [],
       requestsOut: [],
@@ -287,6 +302,40 @@ export class SocialService {
     this.index(profile);
     this.write(profile);
     return profile;
+  }
+
+  setAvatar(identity: string | undefined, index: unknown) {
+    const me = this.me(identity);
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= AVATAR_COUNT) fail("Avatar invalide.");
+    me.avatar = index as number;
+    this.write(me);
+  }
+
+  setPhoto(identity: string | undefined, data: unknown) {
+    const me = this.me(identity);
+    if (typeof data !== "string" || !PHOTO_PATTERN.test(data)) fail("Photo invalide : JPEG ou WebP.");
+    if ((data as string).length > MAX_PHOTO_CHARS) fail("Photo trop lourde.");
+    this.kv.put(PHOTO_PREFIX + me.id, data as string);
+    me.photoRev = (me.photoRev ?? 0) + 1;
+    this.write(me);
+  }
+
+  clearPhoto(identity: string | undefined) {
+    const me = this.me(identity);
+    this.kv.delete(PHOTO_PREFIX + me.id);
+    delete me.photoRev;
+    this.write(me);
+  }
+
+  /** The photo of a player, for himself and his friends only. */
+  photo(identity: string | undefined, id: unknown): { id: string; rev: number; data: string } {
+    const me = this.me(identity);
+    const owner = typeof id === "string" ? this.profiles.get(id) : undefined;
+    if (!owner) return fail("Joueur introuvable.", 404);
+    if (owner.id !== me.id && !me.friends.includes(owner.id)) fail("Photo réservée aux amis.", 403);
+    const data = owner.photoRev ? this.kv.get(PHOTO_PREFIX + owner.id) : undefined;
+    if (typeof data !== "string") return fail("Pas de photo.", 404);
+    return { id: owner.id, rev: owner.photoRev!, data };
   }
 
   setAcceptsInvites(identity: string | undefined, on: unknown) {
@@ -464,7 +513,7 @@ export class SocialService {
       const state = presence(p.id);
       const friend = me.friends.includes(p.id);
       const invitable = state === "game" ? false : state === "offline" ? friend && this.reachable(p, false) : p.acceptsInvites;
-      return { id: p.id, pseudo: p.pseudo, tag: p.tag, state, friend, invitable };
+      return { id: p.id, pseudo: p.pseudo, tag: p.tag, avatar: p.avatar, ...(friend && p.photoRev ? { photoRev: p.photoRev } : {}), state, friend, invitable };
     };
     const byPseudo = (a: { pseudo: string }, b: { pseudo: string }) => a.pseudo.localeCompare(b.pseudo, "fr");
     const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p);
@@ -479,7 +528,7 @@ export class SocialService {
     const offlineFriends = friends.filter((f) => f.state === "offline" && f.invitable);
     const brief = (p: Profile) => ({ id: p.id, pseudo: p.pseudo, tag: p.tag });
     return {
-      me: { id: me.id, pseudo: me.pseudo, tag: me.tag, acceptsInvites: me.acceptsInvites, push: { web: me.push.web.length, fcm: me.push.fcm.length } },
+      me: { id: me.id, pseudo: me.pseudo, tag: me.tag, avatar: me.avatar, ...(me.photoRev ? { photoRev: me.photoRev } : {}), acceptsInvites: me.acceptsInvites, push: { web: me.push.web.length, fcm: me.push.fcm.length } },
       friends,
       online: [...online, ...offlineFriends],
       requestsIn: known(me.requestsIn).map(brief),
@@ -537,6 +586,7 @@ export class SocialService {
       this.byIdentity.delete(p.idh);
       this.byHandle.delete(handleKey(p.pseudo, p.tag));
       this.kv.delete(PREFIX + p.id);
+      this.kv.delete(PHOTO_PREFIX + p.id);
     }
     for (const p of this.profiles.values()) {
       const before = p.friends.length + p.requestsIn.length + p.requestsOut.length;

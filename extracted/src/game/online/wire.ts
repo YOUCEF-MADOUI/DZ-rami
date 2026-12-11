@@ -4,7 +4,8 @@ import type { SocialNotice } from "./social-types";
 
 export const PROTOCOL_VERSION = 2;
 /** Incoming messages above this size are refused (same limit as the old HTTP API). */
-export const MAX_MESSAGE_BYTES = 16384;
+/** 1.8.0: 32 kB, room for a profile photo (24 000 characters). */
+export const MAX_MESSAGE_BYTES = 32768;
 /** Close code: a newer connection of the same session took this one's place. */
 export const CLOSE_REPLACED = 4000;
 /** Close code: client too old. */

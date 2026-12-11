@@ -25,7 +25,7 @@ async function webSub() {
   const ua = (await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
   return { endpoint: 'https://push.example.com/send/xyz', keys: { p256dh: b64url(new Uint8Array(await subtle.exportKey('raw', ua.publicKey))), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) } };
 }
-const profile = (push: Profile['push']): Profile => ({ id: 'p2', idh: 'h', pseudo: 'Sofiane', tag: '2222', friends: [], requestsIn: [], requestsOut: [], acceptsInvites: true, push, lastSeen: 0 });
+const profile = (push: Profile['push']): Profile => ({ id: 'p2', idh: 'h', pseudo: 'Sofiane', tag: '2222', avatar: 0, friends: [], requestsIn: [], requestsOut: [], acceptsInvites: true, push, lastSeen: 0 });
 const invite: SocialEvent = { to: 'p2', kind: 'invite', from: 'Amine', push: true, inviteId: 'i1', roomName: 'Les cousins' };
 const ok = (body: unknown = {}) => new Response(JSON.stringify(body), { status: 200 });
 
