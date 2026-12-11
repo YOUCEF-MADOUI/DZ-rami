@@ -407,7 +407,9 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
               </details>
             </div>
             {/* 1.8.0: seated at a table not started with a free seat: invite players online. */}
-            {room.viewerRole !== "spectator" && !room.game && room.count < room.capacity && <InviteList />}
+            {room.viewerRole !== "spectator" && !room.game && room.count < room.capacity && (
+              <InviteList exclude={room.members.flatMap((m) => (m.profileId ? [m.profileId] : []))} />
+            )}
             <div className="space-y-3" data-room-actions>
               {room.viewerRole === "spectator" ? (
                 <>

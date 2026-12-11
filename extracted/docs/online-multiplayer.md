@@ -121,8 +121,8 @@ et sa réponse rafraîchit les indicateurs « connecté ».
   tenir compte des majuscules ni des accents), ne commence pas par « robot ».
   Modifiable dans Paramètres → Profil. Le pseudo remplace le nom saisi pour les
   tables en ligne.
-- Écran **« Amis et joueurs en ligne »** (menu principal) : onglets Amis,
-  En ligne, Demandes. Une demande d'ami doit être acceptée ; deux demandes
+- Le bouton **« Amis et joueurs en ligne »** (menu principal) ouvre le volet
+  joueurs (1.8.0, voir plus bas). Une demande d'ami doit être acceptée ; deux demandes
   croisées deviennent amis directement (20 demandes par jour au plus).
 - **Invitations** : il faut être assis à une table en salle d'attente avec une
   place libre. Une invitation dure 5 minutes ; la même personne au plus une fois
@@ -132,6 +132,39 @@ et sa réponse rafraîchit les indicateurs « connecté ».
 - Profils : une ligne par profil dans le stockage du Durable Object
   (`profile:<id>`), identité gardée sous forme de hachage, profils inactifs
   supprimés après 180 jours.
+
+### Volet joueurs, indicatif, chat (depuis la 1.8.0)
+
+- **Nom#indicatif** : à la création, le nom (3 à 20 caractères) va avec un
+  indicatif de 4 chiffres (0001 à 9999) proposé par le serveur (🎲 pour en tirer
+  un autre). C'est le couple nom#indicatif qui est unique ; les profils créés
+  avant la 1.8.0 ont reçu un indicatif libre automatiquement.
+- **Avatar** : 12 avatars dessinés au choix, ou une **photo** prise avec la
+  caméra ou choisie dans la galerie, recadrée en 128×128 (WebP, ou JPEG) et
+  limitée à 24 000 caractères. La photo n'est visible que des amis ; les autres
+  voient l'avatar.
+- **Volet joueurs** sur le menu, l'écran local, les paramètres et le salon en
+  ligne (jamais en partie). Replié : une pastille avec mon avatar, le nombre
+  d'amis en ligne (vert) et d'inconnus en ligne (jaune), les messages non lus.
+  Ouvert (colonne à droite sur grand écran, plein écran sur téléphone) : liste
+  (amis d'abord, section repliable, puis joueurs en ligne avec « + »), messages,
+  ajout par nom#indicatif et demandes reçues/envoyées. Le menu ⋯ d'un joueur :
+  écrire, inviter, retirer l'ami, signaler, bloquer.
+- **Chat** ouvert à tous (amis et joueurs en ligne) : 500 caractères, 10
+  messages par minute, 50 non lus au plus par expéditeur. Un message est
+  **supprimé du serveur dès qu'il est lu** (ou après 7 jours) ; l'appli garde
+  le fil en mémoire jusqu'à sa fermeture, rien dans le stockage local.
+  L'expéditeur voit « Lu ». Les grossièretés courantes (français, darija,
+  anglais) sont remplacées par `***`.
+- **Protection** : bloquer retire l'amitié et les demandes, efface les messages
+  entre les deux et empêche messages et invitations. Un signalement est gardé
+  30 jours ; trois personnes différentes en 24 h coupent pour 24 h les messages
+  de ce joueur vers les inconnus.
+- **Tables** : assis à une table pas commencée avec une place libre, le salon
+  liste les amis en ligne puis les inconnus invitables (« Inviter »). La fenêtre
+  d'invitation montre nom#indicatif, le mode, les places et toutes les règles
+  avant « Rejoindre ». En partie, un « + » à droite du nom d'un adversaire
+  humain qui n'est pas encore ami envoie une demande.
 
 ### Notifications quand l'application est fermée (amis seulement)
 

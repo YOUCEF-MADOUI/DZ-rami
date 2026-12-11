@@ -7,15 +7,16 @@ import Avatar from "../social/Avatar";
  * 1.8.0: in the lobby, seated at a table not started with a free seat —
  * friends online first, then the other players online, each with « Inviter ».
  */
-export default function InviteList() {
+export default function InviteList({ exclude = [] }: { exclude?: string[] }) {
   const social = useOptionalSocial();
   const [invited, setInvited] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState("");
   const view = social?.view;
   if (!social || !view?.me) return null;
   const { command } = social;
-  const friends = view.friends.filter((e) => e.invitable);
-  const strangers = view.online.filter((e) => !e.friend && e.invitable);
+  const away = (e: { id: string; invitable: boolean }) => e.invitable && !exclude.includes(e.id);
+  const friends = view.friends.filter(away);
+  const strangers = view.online.filter((e) => !e.friend && away(e));
   const people = [...friends, ...strangers];
   const invite = async (id: string) => {
     setError("");

@@ -80,6 +80,12 @@ describe('table invitations (1.8.0)', () => {
     expect($('[data-invite-row="Nadia"] [data-invite]')?.textContent).toBe('Invité ✓');
   });
 
+  it('players already at the table are not offered', async () => {
+    await mount(<InviteList exclude={['p4']} />);
+    const names = [...document.querySelectorAll('[data-invite-row]')].map((r) => r.getAttribute('data-invite-row'));
+    expect(names).toEqual(['Karim']);
+  });
+
   it('the invitation shows mode, seats and rules before accepting', async () => {
     const config = { ...DEFAULT_CONFIG, variant: 'teams' as const, playerCount: 4 as const, mode: 'serre' as const };
     await mount(<SocialOverlay onJoin={() => {}} />, {
