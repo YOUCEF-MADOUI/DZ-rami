@@ -46,6 +46,8 @@ const SOCIAL_READS_PER_MINUTE = 30;
 const INVITES_PER_MINUTE = 10;
 /** 1.8.0: photo reads per session per minute (friends list thumbnails). */
 const PHOTOS_PER_MINUTE = 60;
+/** 1.8.0: chat messages per session per minute. */
+const CHAT_PER_MINUTE = 10;
 const SOCIAL_COMMANDS = new Set([
   "social",
   "setPseudo",
@@ -57,6 +59,11 @@ const SOCIAL_COMMANDS = new Set([
   "setPhoto",
   "clearPhoto",
   "photo",
+  "chatSend",
+  "chatRead",
+  "block",
+  "unblock",
+  "report",
   "friendAnswer",
   "friendCancel",
   "friendRemove",
@@ -133,6 +140,9 @@ export class OnlineHub {
         ...(event.inviteId ? { inviteId: event.inviteId } : {}),
         ...(event.roomName ? { roomName: event.roomName } : {}),
         ...(event.accepted !== undefined ? { accepted: event.accepted } : {}),
+        ...(event.fromId ? { fromId: event.fromId } : {}),
+        ...(event.message ? { message: event.message } : {}),
+        ...(event.readIds ? { readIds: event.readIds } : {}),
       };
       for (const socket of open) this.send(socket, { t: "social", notice });
       const profile = this.options.social?.get(event.to);
@@ -169,6 +179,22 @@ export class OnlineHub {
         break;
       case "photo":
         extra = { photo: social.photo(identity, body.id) };
+        break;
+      case "chatSend":
+        this.service.rate(`chat:${token}`, CHAT_PER_MINUTE);
+        events = social.sendMessage(identity, body.to, body.text, presence);
+        break;
+      case "chatRead":
+        events = social.readMessages(identity, body.ids);
+        break;
+      case "block":
+        social.block(identity, body.id);
+        break;
+      case "unblock":
+        social.unblock(identity, body.id);
+        break;
+      case "report":
+        social.report(identity, body.id, body.text);
         break;
       case "suggestTag":
         extra = { tag: social.freeTag(typeof body.pseudo === "string" && body.pseudo.trim() ? body.pseudo : "joueur") };

@@ -6,7 +6,8 @@
  */
 import { OnlineError } from "./errors";
 import { sha256Hex } from "./platform";
-import type { PresenceState, SocialEventKind, SocialView } from "./social-types";
+import type { ChatMessage, PresenceState, SocialEventKind, SocialView } from "./social-types";
+import { ChatStore } from "./chat";
 
 export interface ProfileKv {
   get(key: string): unknown;
@@ -51,6 +52,10 @@ export interface Profile {
   avatar: number;
   /** 1.8.0: photo version (row `photo:<id>`); absent = no photo. */
   photoRev?: number;
+  /** 1.8.0: players this one blocked. */
+  blocked?: string[];
+  /** 1.8.0: after 3 reports in 24 h, no message to strangers until then. */
+  mutedUntil?: number;
   friends: string[];
   requestsIn: string[];
   requestsOut: string[];
@@ -73,6 +78,10 @@ export interface SocialEvent {
   inviteId?: string;
   roomName?: string;
   accepted?: boolean;
+  /** 1.8.0 chat. */
+  fromId?: string;
+  message?: ChatMessage;
+  readIds?: string[];
 }
 
 const DAY = 86_400_000;
@@ -94,6 +103,10 @@ function isPushService(endpoint: string): boolean {
   }
 }
 const REQUESTS_PER_DAY = 20;
+const REPORT_PREFIX = "report:";
+const REPORT_KEEP_MS = 30 * DAY;
+const REPORTS_TO_MUTE = 3;
+const MUTE_MS = DAY;
 const PREFIX = "profile:";
 const INVITE_MS = 5 * 60_000;
 const SAME_INVITE_MS = 2 * 60_000;
@@ -177,12 +190,15 @@ export class SocialService {
   private grants = new Map<string, number>();
   /** `<from>><to>` -> time of the last invitation. */
   private lastInvite = new Map<string, number>();
+  /** 1.8.0: unread chat messages (same storage). */
+  readonly chat: ChatStore;
 
   constructor(
     private kv: ProfileKv,
     private now: () => number,
     private newId: () => string,
   ) {
+    this.chat = new ChatStore(kv, now, newId);
     const untagged: Profile[] = [];
     for (const [key, value] of kv.list({ prefix: PREFIX })) {
       try {
@@ -384,6 +400,7 @@ export class SocialService {
   }
 
   private requestTo(me: Profile, other: Profile): SocialEvent[] {
+    if (this.blocks(me.id, other.id)) fail("Demande impossible.", 403);
     if (other.id === me.id) fail("Tu ne peux pas t'ajouter toi-même.");
     if (me.friends.includes(other.id)) fail(`Tu es déjà ami avec ${other.pseudo}.`, 409);
     if (other.requestsOut.includes(me.id)) {
@@ -468,6 +485,7 @@ export class SocialService {
     const target = typeof targetId === "string" ? this.profiles.get(targetId) : undefined;
     if (!target) return fail("Joueur introuvable.", 404);
     if (target.id === me.id) fail("Tu ne peux pas t'inviter toi-même.");
+    if (this.blocks(me.id, target.id)) fail("Invitation impossible.", 403);
     if (!target.acceptsInvites) fail(`${target.pseudo} n'accepte pas les invitations.`, 409);
     const state = presence(target.id);
     const friend = me.friends.includes(target.id);
@@ -505,9 +523,85 @@ export class SocialService {
     return expires !== undefined && expires > this.now();
   }
 
+  /** 1.8.0: one of the two blocked the other. */
+  blocks(a: string, b: string): boolean {
+    return Boolean(this.profiles.get(a)?.blocked?.includes(b) || this.profiles.get(b)?.blocked?.includes(a));
+  }
+
+  /** Blocks a player: no more messages, invitations or requests between them, friendship ended. */
+  block(identity: string | undefined, id: unknown) {
+    const me = this.me(identity);
+    const other = typeof id === "string" ? this.profiles.get(id) : undefined;
+    if (!other || other.id === me.id) return fail("Joueur introuvable.", 404);
+    me.blocked = [...without(me.blocked ?? [], other.id), other.id].slice(-MAX_FRIENDS);
+    for (const [x, y] of [[me, other], [other, me]] as const) {
+      x.friends = without(x.friends, y.id);
+      x.requestsIn = without(x.requestsIn, y.id);
+      x.requestsOut = without(x.requestsOut, y.id);
+    }
+    this.chat.dropBetween(me.id, other.id);
+    this.write(me);
+    this.write(other);
+  }
+
+  unblock(identity: string | undefined, id: unknown) {
+    const me = this.me(identity);
+    if (typeof id !== "string" || !me.blocked?.includes(id)) return fail("Ce joueur n'est pas bloqué.", 404);
+    me.blocked = without(me.blocked, id);
+    this.write(me);
+  }
+
+  /** Report kept 30 days (one per reporter); 3 reporters in 24 h mute the author for 24 h. */
+  report(identity: string | undefined, id: unknown, text: unknown) {
+    const me = this.me(identity);
+    const target = typeof id === "string" ? this.profiles.get(id) : undefined;
+    if (!target || target.id === me.id) return fail("Joueur introuvable.", 404);
+    const body = typeof text === "string" ? text.slice(0, 500) : "";
+    this.kv.put(`${REPORT_PREFIX}${target.id}:${me.id}`, JSON.stringify({ text: body, at: this.now() }));
+    const since = this.now() - DAY;
+    let recent = 0;
+    for (const [, value] of this.kv.list({ prefix: `${REPORT_PREFIX}${target.id}:` })) {
+      try {
+        if ((JSON.parse(String(value)) as { at: number }).at > since) recent++;
+      } catch {
+        // skipped
+      }
+    }
+    if (recent >= REPORTS_TO_MUTE && !this.muted(target.id)) {
+      target.mutedUntil = this.now() + MUTE_MS;
+      this.write(target);
+    }
+  }
+
+  muted(id: string): boolean {
+    const until = this.profiles.get(id)?.mutedUntil;
+    return until !== undefined && until > this.now();
+  }
+
+  /** 1.8.0: checks a message may go from the caller to `toId`, then stores it. */
+  sendMessage(identity: string | undefined, toId: unknown, text: unknown, presence: (id: string) => PresenceState): SocialEvent[] {
+    const me = this.me(identity);
+    const target = typeof toId === "string" ? this.profiles.get(toId) : undefined;
+    if (!target) return fail("Joueur introuvable.", 404);
+    if (target.id === me.id || this.blocks(me.id, target.id)) fail("Message impossible.", 403);
+    const friend = me.friends.includes(target.id);
+    if (!friend && this.muted(me.id)) fail("Tu ne peux plus écrire aux inconnus pour le moment.", 403);
+    if (!friend && presence(target.id) === "offline") fail("Ce joueur n'est plus en ligne.", 409);
+    const message = this.chat.send(me.id, target.id, text);
+    return [{ to: target.id, kind: "chat", from: me.pseudo, fromId: me.id, message, push: friend }];
+  }
+
+  /** Read receipt: deletes the caller's listed messages and tells each sender. */
+  readMessages(identity: string | undefined, ids: unknown): SocialEvent[] {
+    const me = this.me(identity);
+    const bySender = new Map<string, string[]>();
+    for (const message of this.chat.read(me.id, ids)) bySender.set(message.from, [...(bySender.get(message.from) ?? []), message.id]);
+    return [...bySender].filter(([from]) => this.profiles.has(from)).map(([from, readIds]) => ({ to: from, kind: "chatRead" as const, from: me.pseudo, fromId: me.id, readIds, push: false }));
+  }
+
   view(identity: string | undefined, presence: (id: string) => PresenceState, onlineIds: Iterable<string>): SocialView {
     const me = this.profileOf(identity);
-    if (!me) return { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [] };
+    if (!me) return { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [], unread: [], blocked: [] };
     this.sweep();
     const entry = (p: Profile) => {
       const state = presence(p.id);
@@ -516,7 +610,8 @@ export class SocialService {
       return { id: p.id, pseudo: p.pseudo, tag: p.tag, avatar: p.avatar, ...(friend && p.photoRev ? { photoRev: p.photoRev } : {}), state, friend, invitable };
     };
     const byPseudo = (a: { pseudo: string }, b: { pseudo: string }) => a.pseudo.localeCompare(b.pseudo, "fr");
-    const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p);
+    const hidden = new Set(me.blocked ?? []);
+    const known = (ids: string[]) => ids.map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p && !hidden.has(p.id));
     const friends = known(me.friends).map(entry).sort(byPseudo);
     const live = new Set<string>();
     for (const id of onlineIds) if (id !== me.id) live.add(id);
@@ -536,6 +631,8 @@ export class SocialService {
       invites: [...this.invites.values()]
         .filter((i) => i.to === me.id)
         .map((i) => ({ id: i.id, from: this.profiles.get(i.from)?.pseudo ?? "?", roomName: i.roomName, expiresIn: i.expires - this.now() })),
+      unread: this.chat.unread(me.id).filter((m) => !hidden.has(m.from)),
+      blocked: (me.blocked ?? []).map((id) => this.profiles.get(id)).filter((p): p is Profile => !!p).map(brief),
     };
   }
 
@@ -577,6 +674,18 @@ export class SocialService {
 
   /** Forgets profiles not seen for 180 days: pseudo freed, links removed. */
   prune() {
+    // 1.8.0: unread messages after 7 days, reports after 30 days.
+    this.chat.prune();
+    const reportLimit = this.now() - REPORT_KEEP_MS;
+    for (const [key, value] of [...this.kv.list({ prefix: REPORT_PREFIX })]) {
+      let at = 0;
+      try {
+        at = (JSON.parse(String(value)) as { at: number }).at;
+      } catch {
+        // a corrupt report is dropped
+      }
+      if (!(at > reportLimit)) this.kv.delete(key);
+    }
     const limit = this.now() - FORGET_AFTER;
     const gone = [...this.profiles.values()].filter((p) => p.lastSeen < limit);
     if (!gone.length) return;
@@ -588,6 +697,7 @@ export class SocialService {
       this.kv.delete(PREFIX + p.id);
       this.kv.delete(PHOTO_PREFIX + p.id);
     }
+    this.chat.dropPlayers(ids);
     for (const p of this.profiles.values()) {
       const before = p.friends.length + p.requestsIn.length + p.requestsOut.length;
       p.friends = p.friends.filter((id) => !ids.has(id));

@@ -33,9 +33,22 @@ export interface SocialView {
   requestsIn: { id: string; pseudo: string; tag: string }[];
   requestsOut: { id: string; pseudo: string; tag: string }[];
   invites: SocialInvite[];
+  /** 1.8.0: messages waiting for this player (deleted once he reads them). */
+  unread: ChatMessage[];
+  /** 1.8.0: players this one blocked. */
+  blocked: { id: string; pseudo: string; tag: string }[];
 }
 
-export type SocialEventKind = "friendRequest" | "friendAccepted" | "invite" | "inviteAnswered";
+/** 1.8.0: a chat message, on the server until the receiver reads it. */
+export interface ChatMessage {
+  id: string;
+  from: string;
+  to: string;
+  text: string;
+  at: number;
+}
+
+export type SocialEventKind = "friendRequest" | "friendAccepted" | "invite" | "inviteAnswered" | "chat" | "chatRead";
 
 /** Pushed to the sockets of the profile concerned (`{t:"social"}`). */
 export interface SocialNotice {
@@ -44,6 +57,10 @@ export interface SocialNotice {
   inviteId?: string;
   roomName?: string;
   accepted?: boolean;
+  /** 1.8.0 chat: sender (or reader) id, the message, the ids read. */
+  fromId?: string;
+  message?: ChatMessage;
+  readIds?: string[];
 }
 
-export const EMPTY_SOCIAL: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [] };
+export const EMPTY_SOCIAL: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [], unread: [], blocked: [] };

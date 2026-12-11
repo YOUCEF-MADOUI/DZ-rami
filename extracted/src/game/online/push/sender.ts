@@ -24,6 +24,9 @@ export function pushText(event: SocialEvent): { title: string; body: string } {
       return { title: "Demande d’ami", body: `${event.from} veut t’ajouter en ami.` };
     case "friendAccepted":
       return { title: "Nouvel ami", body: `${event.from} a accepté ta demande d’ami.` };
+    case "chat":
+      // 1.8.0: the text stays out of the notification (it is deleted once read).
+      return { title: "Nouveau message", body: `${event.from} t’a écrit.` };
     default:
       return { title: "DZ Rami", body: `${event.from}` };
   }

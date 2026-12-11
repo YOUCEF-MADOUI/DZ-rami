@@ -9,7 +9,7 @@ import PlayersScreen from '../../components/social/PlayersScreen';
 import SocialOverlay from '../../components/social/SocialOverlay';
 import type { SocialNotice, SocialView } from '../online/social-types';
 
-const EMPTY: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [] };
+const EMPTY: SocialView = { me: null, friends: [], online: [], requestsIn: [], requestsOut: [], invites: [], unread: [], blocked: [] };
 const ME = { id: 'p1', pseudo: 'Amine', tag: '1111', avatar: 0, acceptsInvites: true, push: { web: 0, fcm: 0 } };
 
 class FakeChannel {

@@ -320,7 +320,7 @@ describe("OnlineHub", () => {
 
   it("too large message", () => {
     const a = connect();
-    hub.message(a, JSON.stringify({ t: "req", id: "big", body: { command: "x", pad: "é".repeat(9000) } }));
+    hub.message(a, JSON.stringify({ t: "req", id: "big", body: { command: "x", pad: "é".repeat(17000) } }));
     expect(a.last("fatal")?.code).toBe("too_large");
   });
 
