@@ -6,7 +6,6 @@ import { getAppChannel, setAppChannelFactory } from '../online/app-channel';
 import type { OnlineChannel } from '../online/channel';
 import { SocialProvider } from '../social/SocialProvider';
 import PseudoGate from '../../components/social/PseudoGate';
-import PlayersScreen from '../../components/social/PlayersScreen';
 import SocialOverlay from '../../components/social/SocialOverlay';
 import type { SocialNotice, SocialView } from '../online/social-types';
 
@@ -125,63 +124,7 @@ describe('pseudo gate (1.7.0)', () => {
   });
 });
 
-describe('players screen (1.7.0)', () => {
-  const view: SocialView = {
-    ...EMPTY,
-    me: ME,
-    friends: [
-      { id: 'p2', pseudo: 'Sofiane', tag: '2222', avatar: 1, state: 'solo', friend: true, invitable: true },
-      { id: 'p3', pseudo: 'Lyes', tag: '3333', avatar: 2, state: 'offline', friend: true, invitable: false },
-    ],
-    online: [{ id: 'p4', pseudo: 'Karim', tag: '4444', avatar: 3, state: 'lobby', friend: false, invitable: true }],
-    requestsIn: [{ id: 'p5', pseudo: 'Nadia', tag: '5555' }],
-  };
-
-  it('lists friends with their state and an invite button when invitable', async () => {
-    mount(<PlayersScreen onBack={() => {}} onCreateTable={() => {}} />, view);
-    await flush();
-    expect(document.querySelector('[data-player-row="Sofiane"]')!.textContent).toContain('🟢 en solo');
-    expect(document.querySelector('[data-player-row="Lyes"]')!.textContent).toContain('⚪ hors ligne');
-    expect(document.querySelector('[data-invite="Sofiane"]')).not.toBeNull();
-    expect(document.querySelector('[data-invite="Lyes"]')).toBeNull();
-    fireEvent.click(document.querySelector('[data-invite="Sofiane"]')!);
-    await flush();
-    expect(channel.sent.at(-1)).toEqual({ command: 'invite', id: 'p2' });
-    expect(screen.getByRole('status').textContent).toContain('Invitation envoyée à Sofiane');
-  });
-
-  it('offers to create a table when the invite needs one', async () => {
-    const onCreateTable = vi.fn();
-    mount(<PlayersScreen onBack={() => {}} onCreateTable={onCreateTable} />, view);
-    await flush();
-    channel.answer = (b) => (b.command === 'invite' ? Object.assign(new Error('Pour inviter, assieds-toi à une table.'), { code: 'no_table' }) : {});
-    fireEvent.click(document.querySelector('[data-invite="Sofiane"]')!);
-    await flush();
-    fireEvent.click(document.querySelector('[data-create-table]')!);
-    expect(onCreateTable).toHaveBeenCalled();
-  });
-
-  it('adds a friend by pseudo and accepts a request', async () => {
-    mount(<PlayersScreen onBack={() => {}} onCreateTable={() => {}} />, view);
-    await flush();
-    fireEvent.click(document.querySelector('[data-tab="requests"]')!);
-    expect(document.querySelector('[data-tab="requests"]')!.textContent).toBe('Demandes (1)');
-    fireEvent.change(document.querySelector('[data-add-friend-input]')!, { target: { value: 'Yacine' } });
-    fireEvent.click(document.querySelector('[data-add-friend]')!);
-    await flush();
-    expect(channel.sent.at(-1)).toEqual({ command: 'friendRequest', pseudo: 'Yacine' });
-    fireEvent.click(document.querySelector('[data-accept-request="Nadia"]')!);
-    await flush();
-    expect(channel.sent.at(-1)).toEqual({ command: 'friendAnswer', id: 'p5', accept: true });
-  });
-
-  it('online tab lists players online', async () => {
-    mount(<PlayersScreen onBack={() => {}} onCreateTable={() => {}} />, view);
-    await flush();
-    fireEvent.click(document.querySelector('[data-tab="online"]')!);
-    expect(document.querySelector('[data-player-row="Karim"]')!.textContent).toContain('🟡 dans une salle');
-  });
-});
+// 1.8.0: the players screen became the players panel (players-panel.test.tsx).
 
 describe('invite dialog (1.7.0)', () => {
   it('shows the invitation over any screen; accept hands the table to the page', async () => {

@@ -22,6 +22,8 @@ interface Props {
   pseudo?: string;
   /** 1.7.0: an accepted invitation: join this table as soon as connected. */
   inviteRoom?: string;
+  /** 1.8.0: tells the page when a game is on screen (the players panel hides). */
+  onInGame?: (inGame: boolean) => void;
   onInviteHandled?: () => void;
 }
 type Tab = "list" | "create" | "join";
@@ -29,7 +31,7 @@ const ONLINE_AI_LOCKED = {
   aiDifficulty:
     "Aucun robot dans une table en ligne : ce réglage ne s'applique pas.",
 } as const;
-export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoom, onInviteHandled }: Props) {
+export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoom, onInviteHandled, onInGame }: Props) {
   const [snapshot, setSnapshot] = useState<OnlineSnapshot | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -191,6 +193,11 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
     }
     void submit({ command: "join", tableId: inviteRoom, name: name.trim() || pseudo || "Joueur" }).finally(() => onInviteHandled?.());
   });
+  const inGame = Boolean(room?.game);
+  useEffect(() => {
+    onInGame?.(inGame);
+  }, [inGame, onInGame]);
+  useEffect(() => () => onInGame?.(false), [onInGame]);
   const send = (action: OnlineAction) =>
     action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext" ||
     action.type === "replaceAbsent" || action.type === "voteAbsent"
