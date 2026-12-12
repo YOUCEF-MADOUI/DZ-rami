@@ -5,7 +5,12 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: f14328f, 1.7.0, last rule change: opening validated at the discard
+ * Base: 366dc80, 1.8.1, last rule change: a card of the same value and suit
+ * (or any Joker) stands for the chopped card / recovered Joker; playable
+ * discard reported before the next draw, other faults until the next round;
+ * carré returned at any moment and from the opening; « Reprendre » undoes a
+ * validated opening until the discard; idle tables closed after 1 hour.
+ * Before: f14328f, 1.7.0: opening validated at the discard
  * (no button), insufficient opening accepted in multiplayer and reportable on
  * the opening turn only, playing on the table (add, recover a Joker) opens with
  * the draft, Joker groups
@@ -18,7 +23,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "f14328f";
+const base = process.argv[2] || "366dc80";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
