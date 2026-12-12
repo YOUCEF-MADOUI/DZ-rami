@@ -59,6 +59,10 @@ export interface OnlineGame extends ReturnType<typeof projectPlayerView> {
   myDraft: Combination[];
   actions: AvailableActions | null;
   chopPending: boolean;
+  /** 1.8.1: « Reprendre » may still undo the opening validated this turn. */
+  canUndoOpening?: boolean;
+  /** 1.8.1: carrés this player may return to the base now, even off turn. */
+  returnableCarreIds?: string[];
   /** Same condition the local screen uses to explain a CHOP that must open. */
   chopMustOpen: boolean;
 }
@@ -110,6 +114,8 @@ export interface OnlineSnapshot {
   room: RoomView | null;
   tables: RoomSummary[];
   retentionMinutes: number;
+  /** 1.8.1: why this player's table was closed (shown for a few minutes). */
+  notice?: { text: string; at: number };
 }
 
 /** Opaque session token / device identity format. */

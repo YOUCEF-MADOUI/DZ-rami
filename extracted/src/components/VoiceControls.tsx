@@ -27,3 +27,23 @@ export default function VoiceControls({ mesh, unavailable }: { mesh: MeshControl
     </div>
   );
 }
+
+/** 1.8.1: in the window behind a player's name — mute only this player, on this device. */
+export function PlayerVoiceToggle({ mesh, playerId, name }: {
+  mesh: Pick<VoiceMesh, 'mutePlayer' | 'playerMuted'>;
+  playerId: string;
+  name: string;
+}) {
+  const [muted, setMuted] = useState(() => mesh.playerMuted(playerId));
+  return (
+    <button
+      type="button"
+      data-player-voice={playerId}
+      aria-pressed={muted}
+      onClick={() => { const next = !muted; mesh.mutePlayer(playerId, next); setMuted(next); }}
+      className="btn-secondary mb-3 flex items-center gap-2 text-sm">
+      <span aria-hidden="true">{muted ? '🔊' : '🔇'}</span>
+      {muted ? `Réactiver la voix de ${name}` : `Couper la voix de ${name}`}
+    </button>
+  );
+}

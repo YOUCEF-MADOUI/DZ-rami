@@ -200,7 +200,17 @@ export interface TurnState {
   temporaryCombinations: Combination[]; // Combinations being built during first pose
   /** 1.7.0: the draft was published this turn before the discard (to play on the table). */
   openedThisTurn?: boolean;
+  /** 1.8.1: what the validated opening changed, so « Reprendre » undoes it until the discard. */
+  openingUndo?: OpeningUndo;
 }
+
+/** 1.8.1: the game just before the opening was validated (never sent to clients). */
+export type OpeningUndo = Pick<GameState,
+  'players' | 'tableCombinations' | 'basePile' | 'suite' | 'suiteLocked' |
+  'lastOpeningTotal' | 'lastOpeningPlayerIndex' | 'cycleCount' | 'faults'> & {
+  actionHistoryLength: number;
+  turn: TurnState;
+};
 
 export type TurnActionType = 
   | 'draw'
@@ -405,6 +415,12 @@ export interface GameState {
   lastCompletedTurnAction: CompletedTurnActionSnapshot | null;
   /** Last completed turn of EACH player: evidence for reporting any player at any time. */
   lastCompletedTurnActionsByPlayer: Record<string, CompletedTurnActionSnapshot>;
+  /**
+   * 1.8.1: this round's turns of each player that hold a fault reportable until
+   * the next round (opening, invalid combination, carré not recovered), without
+   * hands or table. Absent in older saves.
+   */
+  faultHistoryByPlayer?: Record<string, CompletedTurnActionSnapshot[]>;
   /** Accusations already filed, so one completed action can only be judged once per accuser. */
   reports: ReportRecord[];
   faults: Fault[];

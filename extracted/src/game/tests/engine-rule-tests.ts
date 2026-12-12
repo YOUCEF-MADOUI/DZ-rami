@@ -695,12 +695,15 @@ test('Previous-turn accusation is available before draw and remains bound to the
   assert(completed.currentPlayerIndex === 0 && completed.turnState?.phase === 'must_draw', 'The accusation window opens at the next turn start');
   assert(getAvailableActions(completed).canReportFault, 'Signal is available before PIOCHER');
 
-  const afterDraw = drawCard(completed);
-  assert(getAvailableActions(afterDraw).canReportFault, 'PIOCHER does not close the previous-turn accusation window');
-  assert(afterDraw.lastCompletedTurnAction?.discardedCardId === jackDiscarded.id, 'The snapshot remains unchanged after the draw');
-  const report = reportFault(afterDraw, 'player-0', 'player-1', 'playable_discard');
+  const report = reportFault(completed, 'player-0', 'player-1', 'playable_discard');
   assert(report.valid && report.state.phase === 'round_end', 'A genuinely playable previous discard is recognized');
   assert(report.state.roundResults.at(-1)?.scores['player-1'] === 110, 'The valid accusation applies one configured fault penalty, not a duplicate');
+
+  // 1.8.1: once the next player has drawn (or chopped), the playable discard is no longer reportable.
+  const afterDraw = drawCard(completed);
+  assert(afterDraw.lastCompletedTurnAction?.discardedCardId === jackDiscarded.id, 'The snapshot remains unchanged after the draw');
+  const late = reportFault(afterDraw, 'player-0', 'player-1', 'playable_discard');
+  assert(!late.valid && late.state.faults.length === afterDraw.faults.length, 'PIOCHER closes the playable-discard window');
 });
 
 test('A non-playable previous discard is a false accusation and cannot be reported twice', () => {
@@ -1957,7 +1960,7 @@ test('Fatima opens then discards playable A♠; evidence survives subsequent cha
   assert(evidence.tableBeforeDiscard?.length === 4, 'Opening and prior table captured');
   assert(evidence.turnActions?.length === 3, 'Turn actions captured');
   const changed = { ...finished, tableCombinations: [], discardPile: [], deck: [card('3','clubs','next-draw')] };
-  const report = reportFault(drawCard(changed), 'player-0', 'player-4', 'playable_discard');
+  const report = reportFault(changed, 'player-0', 'player-4', 'playable_discard');
   assert(report.valid, 'Report uses immutable evidence, not current table');
 });
 

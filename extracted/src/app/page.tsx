@@ -25,6 +25,7 @@ import { setAppActivity } from '@/game/online/app-channel';
 import PseudoGate from '@/components/social/PseudoGate';
 import TutorialScreen from '@/components/tutorial/TutorialScreen';
 import PlayersPanel from '@/components/social/PlayersPanel';
+import GamePlayersButton from '@/components/social/GamePlayersButton';
 import SocialOverlay from '@/components/social/SocialOverlay';
 import ProfileSettings from '@/components/social/ProfileSettings';
 import NotificationToggle from '@/components/social/NotificationToggle';
@@ -52,6 +53,8 @@ function App() {
   const [screen, setScreen] = useState<Screen>('home');
   // 1.8.0: players panel opened (the home « Amis » button opens it), and an online game on screen.
   const [panelOpen, setPanelOpen] = useState(false);
+  // 1.8.1: during a game the panel has its own state, always folded at first.
+  const [gamePanelOpen, setGamePanelOpen] = useState(false);
   const [onlineInGame, setOnlineInGame] = useState(false);
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
   const [menuMode, setMenuMode] = useState<MenuMode>('menu');
@@ -221,13 +224,12 @@ function App() {
           onStartMulti={(playerCount, names) => requestStart({ kind: 'multi', playerCount, names })}
           onSettings={() => { setPendingStart(null); setMenuMode('menu'); setScreen('settings'); }}
           onShare={() => setShowShare(true)}
-          onPlayers={() => whenOnline(() => setPanelOpen(true))}
           onTutorial={() => setScreen('tutorial')}
           config={config}
         />
       )}
       {screen === 'tutorial' && <TutorialScreen onBack={() => { setMenuMode('menu'); setScreen('home'); }} />}
-      {screen === 'online' && <OnlineLobby onInGame={setOnlineInGame} config={config} pseudo={social?.me?.pseudo} inviteRoom={inviteRoom} onInviteHandled={()=>setInviteRoom(undefined)} onBack={()=>{setMenuMode('menu');setScreen('home');}} onLocal={()=>{setMenuMode('multi');setScreen('local');}}/>}
+      {screen === 'online' && <OnlineLobby onInGame={setOnlineInGame} players={<GamePlayersButton onOpen={() => setGamePanelOpen(true)} />} config={config} pseudo={social?.me?.pseudo} inviteRoom={inviteRoom} onInviteHandled={()=>setInviteRoom(undefined)} onBack={()=>{setMenuMode('menu');setScreen('home');}} onLocal={()=>{setMenuMode('multi');setScreen('local');}}/>}
       {screen === 'settings' && (
         <SettingsScreen
           config={config}
@@ -253,6 +255,7 @@ function App() {
           playerNames={playerNames}
           onBack={() => { setMenuMode('menu'); setScreen('home'); }}
           hotseat={!solo}
+          players={<GamePlayersButton onOpen={() => setGamePanelOpen(true)} />}
         />
       )}
       {screen === 'scores' && (
@@ -263,12 +266,22 @@ function App() {
       )}
       </div>
       {showShare && <ShareScreen onClose={() => setShowShare(false)} />}
-      {/* 1.8.0: the players panel on the menus (never during a game). */}
+      {/* 1.8.0: the players panel on the menus. */}
       {(screen === 'home' || screen === 'local' || screen === 'settings' || (screen === 'online' && !onlineInGame)) && (
         <PlayersPanel
           expanded={panelOpen}
           onExpandedChange={setPanelOpen}
           onCreateTable={() => { setPanelOpen(false); whenOnline(() => setScreen('online')); }}
+          notifications={<NotificationToggle />}
+        />
+      )}
+      {/* 1.8.1: during a game — bubble on wide screens, 👥 beside Menu on phones. */}
+      {(screen === 'game' || (screen === 'online' && onlineInGame)) && (
+        <PlayersPanel
+          key="in-game"
+          inGame
+          expanded={gamePanelOpen}
+          onExpandedChange={setGamePanelOpen}
           notifications={<NotificationToggle />}
         />
       )}

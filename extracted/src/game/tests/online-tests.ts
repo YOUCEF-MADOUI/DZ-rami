@@ -361,6 +361,29 @@ try {
     action(0, { type: "discard", cardId: "c-2-1" });
     assert.equal(snap(0).room!.game!.currentPlayerId, "player-1");
   });
+  test("1.8.1: the owner returns his carré during another player's turn", () => {
+    fixture((state) => {
+      const combo: Combination = {
+        id: "kings",
+        ownerId: "player-1",
+        type: "carre",
+        cards: ["h-K-1", "d-K-1", "c-K-1", "s-K-1"].map(card),
+      };
+      const r = rig(state, [["c-2-1", "c-3-1"].map(card), ["h-2-1", "h-3-1"].map(card)], [combo]);
+      r.turnState!.phase = "must_draw";
+      r.turnState!.hasDrawn = false;
+      return r;
+    });
+    assert.equal(snap(0).room!.game!.currentPlayerId, "player-0");
+    assert.deepEqual(snap(1).room!.game!.returnableCarreIds, ["kings"]);
+    assert.deepEqual(snap(0).room!.game!.returnableCarreIds, []);
+    rejects(() => action(0, { type: "returnCarre", comboId: "kings" }), 422);
+    rejects(() => action(1, { type: "draw" }), 403);
+    action(1, { type: "returnCarre", comboId: "kings" });
+    const game = snap(1).room!.game!;
+    assert.equal(game.currentPlayerId, "player-0");
+    assert.equal(game.tableCombinations.some((c) => c.id === "kings"), false);
+  });
   test("Opening drafts remain private, undo after restart, then commit atomically", () => {
     const combos: Combination[] = (["K", "Q", "J"] as const).map((rank) => ({
       id: `set-${rank}`,
@@ -401,6 +424,13 @@ try {
     action(0, { type: "confirmOpening" });
     assert.equal(snap(1).room!.game!.tableCombinations.length, 3);
     assert.equal(snap(1).room!.game!.suite, 121);
+    // 1.8.1: « Reprendre » still undoes the validated opening before the discard.
+    assert.equal(snap(0).room!.game!.canUndoOpening, true);
+    assert.equal(snap(1).room!.game!.canUndoOpening, false);
+    action(0, { type: "takeBack" });
+    assert.equal(snap(0).room!.game!.localHand.length, 13);
+    assert.equal(snap(1).room!.game!.tableCombinations.length, 0);
+    assert.equal(snap(1).room!.game!.suite, 111);
   });
   test("A confirmed report ends the round and synchronizes scores", () => {
     const combo: Combination = {

@@ -175,9 +175,9 @@ export function useGame(
 
   const returnCarre = useCallback((comboId: string) => {
     if (!gameState) return;
-    const state = returnCarreToBase(gameState, comboId);
+    const state = returnCarreToBase(gameState, comboId, activePlayerId);
     setGameState(state);
-  }, [gameState]);
+  }, [gameState, activePlayerId]);
 
   const addToCombo = useCallback((cardId: string, comboId: string, side?: JokerExtensionSide) => {
     if (!gameState) return;

@@ -1,6 +1,6 @@
 'use client';
 import FittedTable from './FittedTable';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { tableCards, tableCombinations, groupTableCombinations, playerColor } from './presentation/table-order';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
 } from '@/game/core/validation';
 import { detectHandGroupsWithJokers, moveBlock, MIN_LOCK_SIZE } from '@/game/core/hand-groups';
 import { planSelectionPlacement } from '@/game/core/selection-groups';
-import { hasPlayedMandatoryChopCard, REPORTABLE_FAULTS, getJokerAdditionChoices, canPlayerRecoverJoker, ruleRefusal } from '@/game/core/engine';
+import { canTakeBackOpening, hasPlayedMandatoryChopCard, REPORTABLE_FAULTS, getJokerAdditionChoices, canPlayerRecoverJoker, ruleRefusal } from '@/game/core/engine';
 import { DERNIERE_CARTE_REASON } from '@/game/core/variants';
 import CardView from './CardView';
 import ScoreBoard from './ScoreBoard';
@@ -27,6 +27,8 @@ import OpponentHand from './OpponentHand';
 import BasePile from './BasePile';
 import { projectPlayerView, PublicPlayer } from '@/game/core/public-view';
 import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
+import { arrangeHand, moveInLayout, sortByRank, EMPTY_LAYOUT, type HandLayout } from '@/game/ui/hand-layout';
+import { canLockSelection } from '@/game/ui/lock-selection';
 import PlayerHand, { SortMode } from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
@@ -39,7 +41,7 @@ import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
 import { activeHumanIndex, shouldPassDevice, turnSerial, type PlayMode } from '@/game/core/hotseat';
 import { discardButtonLabel, showRjButton } from '@/game/ui/discard-buttons';
 
-interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; /** 1.7.0 tutorials: robots never play. */ paused?: boolean; }
+interface Props { initialView?: SoloView; onPersist?: (session:SoloSession)=>void; initialState?: GameState; config: GameConfig; playerNames: string[]; onBack: () => void; /** Local pass-and-play: every seat is human. */ hotseat?: boolean; /** 1.7.0 tutorials: robots never play. */ paused?: boolean; /** 1.8.1: the 👥 players button beside Menu. */ players?: ReactNode; }
 
 const EMPTY_HAND: GameCard[] = [];
 const SUIT_ORDER: Record<string, number> = { spades: 0, hearts: 1, diamonds: 2, clubs: 3 };
@@ -72,39 +74,10 @@ export function buildGridAreas(playerCount: number): string {
   return rows.map(row => `"${row.join(' ')}"`).join(' ');
 }
 
-/** Exported for tests: the hand ordering used by the player's hand strip. */
-export function sortCards(cards: GameCard[], mode: SortMode): GameCard[] {
-  const s = [...cards];
-  // Suit sorting stays unchanged; value sorting places Jokers first and connects suits at rank boundaries.
-  if (mode === 'suit') s.sort((a, b) => {
-    if (a.isJoker !== b.isJoker) return a.isJoker ? 1 : -1; if (a.isJoker) return 0;
-    const ca = a as Card, cb = b as Card;
-    const sd = SUIT_ORDER[ca.suit] - SUIT_ORDER[cb.suit];
-    return sd !== 0 ? sd : RANK_ORDER[ca.rank] - RANK_ORDER[cb.rank];
-  });
-  else if (mode === 'rank') {
-    const jokers=s.filter(card=>card.isJoker);
-    const natural=s.filter((card):card is Card=>!card.isJoker);
-    const rankValue=(card:Card)=>card.rank==='A'?14:RANK_ORDER[card.rank];
-    const result:GameCard[]=[...jokers];
-    let previousSuit:Card['suit']|undefined;
-    for(let rank=14;rank>=2;rank--){
-      const bucket=natural.filter(card=>rankValue(card)===rank);
-      bucket.sort((a,b)=>Number(b.suit===previousSuit)-Number(a.suit===previousSuit)||SUIT_ORDER[a.suit]-SUIT_ORDER[b.suit]);
-      result.push(...bucket);
-      if(bucket.length)previousSuit=bucket.at(-1)!.suit;
-    }
-    return result;
-  }
-  return s;
-}
-
-function applyManualOrder(cards: GameCard[], order: string[]): GameCard[] {
-  if (!order.length) return cards;
-  const m = new Map(cards.map(c => [c.id, c]));
-  const o = order.map(id => m.get(id)).filter((c): c is GameCard => !!c);
-  const s = new Set(order); cards.forEach(c => { if (!s.has(c.id)) o.push(c); });
-  return o;
+/** Exported for tests: the hand ordering used by the player's hand strip (1.8.1: always A→K). */
+export function sortCards(cards: GameCard[], _mode?: SortMode): GameCard[] {
+  void _mode;
+  return sortByRank(cards);
 }
 
 /** Short label for the card a Joker stands for, e.g. "9♥". */
@@ -152,7 +125,7 @@ export function openingStatusText(input: OpeningStatusInput): string {
   return '';
 }
 
-export default function GameScreen({ config, playerNames, onBack, initialState, initialView, onPersist, hotseat = false, paused = false }: Props) {
+export default function GameScreen({ config, playerNames, onBack, initialState, initialView, onPersist, hotseat = false, paused = false, players }: Props) {
   const [dealing,setDealing]=useState(false);
   const [animatedDealRound,setAnimatedDealRound]=useState(initialState?.roundNumber??-1);
   const { gameState, selectedCards, availableActions, actions } = useGame(initialState,initialView?.selectedCards,dealing,hotseat,paused);
@@ -167,8 +140,8 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const [pendingJoker,setPendingJoker]=useState<{cardId:string;comboId:string}|null>(null);
   const [showScores, setShowScores] = useState(false);
   const [message, setMessage] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>(initialView?.sortMode??'rank');
-  const [manualOrder, setManualOrder] = useState<string[]>(initialView?.manualOrder??[]);
+  // 1.8.1: always A→K; the moved cards keep their place.
+  const [layout, setLayout] = useState<HandLayout>(() => ({ order: initialView?.manualOrder ?? [], pinned: initialView?.pinned ?? [] }));
   const [discardHover, setDiscardHover] = useState(false);
   const [comboHover, setComboHover] = useState<string | null>(null);
   const [comboHoverValid, setComboHoverValid] = useState(false);
@@ -210,14 +183,14 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   useEffect(()=>{
     if(!gameState||!onPersist)return;
     // Persist the effective locks, never the released ones.
-    const persist=()=>onPersist({version:1,state:gameState,view:{sortMode,manualOrder,lockedSets:activeLockedSets,selectedCards}});
+    const persist=()=>onPersist({version:1,state:gameState,view:{sortMode:'rank',manualOrder:layout.order,pinned:layout.pinned,lockedSets:activeLockedSets,selectedCards}});
     persist();
     window.addEventListener('pagehide',persist);
     return ()=>window.removeEventListener('pagehide',persist);
-  },[gameState,sortMode,manualOrder,activeLockedSets,selectedCards,onPersist]);
+  },[gameState,layout,activeLockedSets,selectedCards,onPersist]);
   const orderedHand = useMemo(
-    () => sortMode === 'manual' ? applyManualOrder(humanCards, manualOrder) : sortCards(humanCards, sortMode),
-    [humanCards, sortMode, manualOrder]
+    () => arrangeHand(humanCards, layout),
+    [humanCards, layout]
   );
   // ── AUTO-DETECT GROUPS among adjacent cards ──
   const handGroups = useMemo(() => detectHandGroupsWithJokers(orderedHand), [orderedHand]);
@@ -257,15 +230,14 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     setLockedSets(prev => prev.filter(s => !s.includes(cardId)));
     actions.clearSelection();
   }, [actions]);
-  const handleSortChange = useCallback((m: SortMode) => { setSortMode(m); setManualOrder([]); }, []);
+  // The A→K button re-sorts everything, the moved cards too.
+  const handleSortChange = useCallback(() => { setLayout(EMPTY_LAYOUT); }, []);
   // ── Reorder: move a whole block (group or single card) ──
   const handleReorder = useCallback((blockIds: string[], toIndex: number) => {
-    const ids = orderedHand.map(c => c.id);
-    const nextOrder = moveBlock(ids, blockIds, toIndex);
-    actions.reorderHand(nextOrder);
-    setManualOrder(nextOrder);
-    setSortMode('manual');
-  }, [orderedHand, actions]);
+    const next = moveInLayout(orderedHand.map(c => c.id), layout, blockIds, toIndex);
+    actions.reorderHand(next.order);
+    setLayout(next);
+  }, [orderedHand, layout, actions]);
   // ── Select a whole group ──
   // A LOCKED combination is a frozen block: selecting one must not wipe the
   // others, so several locked combinations can be selected together (and played
@@ -563,13 +535,13 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
         </section>
         {draftHumanCombos.length>0&&<section aria-label="Brouillon de votre ouverture" className="public-meld-table relative z-10 border border-dashed border-amber-400 p-2">
           <span className="w-full text-xs text-amber-200">Brouillon — ouverture à la défausse</span>
-          {tableCombinations(draftHumanCombos).map(combo=>renderCombo(combo,canAct,false,false))}
+          {tableCombinations(draftHumanCombos).map(combo=>renderCombo(combo,canAct,false,true))}
         </section>}
   </>);
 
   return (
     <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
-      <GameSideColumn onMenu={onBack} onStats={() => setShowScores(true)} suite={gameState.suite} info={<GameInfo situation={infoHints} />} />
+      <GameSideColumn onMenu={onBack} players={players} onStats={() => setShowScores(true)} suite={gameState.suite} info={<GameInfo situation={infoHints} />} />
       <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
       <DiscardEffects event={publicView.lastDiscard}/>
 
@@ -748,12 +720,13 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
               </button>}
               {detectedType && !multiPlacements && <button onClick={handleAutoPlace} className="btn-primary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">🃏 Poser {getCombinationClassLabel({ id: 'preview', type: detectedType, cards: selCards, ownerId: hp.id })}{pendingJokerPlacement ? ` (Joker→${jokerPlacementLabel(pendingJokerPlacement)})` : ''}</button>}
               {[...gameState.tableCombinations,...draftHumanCombos].filter(combo => selCards.length > 0 && canPlayerRecoverJoker(gameState,hp.id,combo) && canRecoverJoker(combo, selCards)).map(combo => <button key={`recover-${combo.id}`} onClick={() => actions.recoverJokerAction(combo.id, selectedCards)} className="btn-primary px-3 py-1.5">Récupérer le Joker</button>)}
-              {hp.status !== 'opened' && humanCombos.length > 0 && <button onClick={actions.takeBack} className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Reprendre</button>}
-              {returnableCarreIds.length > 0 && <button onClick={() => actions.returnCarre(returnableCarreIds[0])} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">📦 Rentrer le carré dans la base</button>}
+              {((hp.status !== 'opened' && humanCombos.length > 0) || canTakeBackOpening(gameState)) && <button data-take-back onClick={actions.takeBack} className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0">↩️ Reprendre</button>}
               {selectedCards.length === 1 && showRjButton({ opened: hp.status === 'opened', hasDraft: draftHumanCombos.length > 0, handCount: hp.hand.length, selectedIsJoker: !!hp.hand.find(c => c.id === selectedCards[0])?.isJoker }) && <button onClick={() => actions.discardCard(selectedCards[0], false)} className="btn-danger text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 bg-gradient-to-r from-purple-600 to-purple-800">🃏 RJ</button>}
-              {selectedCards.length >= MIN_LOCK_SIZE && <button onClick={lockSelection} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">🔒 Verrouiller la sélection ({selectedCards.length})</button>}
+              {canLockSelection(selectedCards, activeLockedSets, selectionPlacements?.length ?? 0) && <button data-lock-selection onClick={lockSelection} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">🔒 Verrouiller la sélection ({selectedCards.length})</button>}
               {selectedCards.length > 0 && <button onClick={actions.clearSelection} className="btn-secondary text-xs px-2 py-1.5 flex-shrink-0">✕</button>}
             </>)}
+            {/* 1.8.1: the owner returns his carré at any moment, even off turn. */}
+            {!awaitingPass && returnableCarreIds.length > 0 && <button data-return-carre-bar onClick={() => actions.returnCarre(returnableCarreIds[0])} className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900">📦 Rentrer le carré dans la base</button>}
           </div>
           <PlayerHand
             cards={orderedHand}
@@ -766,7 +739,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onSelectGroup={isMyTurn ? handleSelectGroup : () => {}}
             onAddToLockedSet={isMyTurn ? extendLockedSet : undefined}
             disabled={dealing || !isMyTurn || phase === 'must_draw'}
-            sortMode={sortMode} onSortChange={handleSortChange} onReorder={handleReorder}
+            sortMode="rank" onSortChange={handleSortChange} onReorder={handleReorder}
             onCardDragStart={canAct ? onCardDragStart : undefined}
             onCardDragEnd={canAct ? onCardDragEnd : undefined}
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />

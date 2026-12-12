@@ -535,7 +535,7 @@ check('Opponent Joker returns to local hand',!!document.querySelector('[data-ci]
 
 
 const suitOrderTest=sortCards([makeCard('Q','hearts','sort-qh'),makeCard('J','spades','sort-js'),makeCard('J','hearts','sort-jh1'),makeCard('J','hearts','sort-jh2'),makeJoker('sort-joker')],'rank');
-check('Value sort groups hearts after Q♥ while preserving rank and all IDs',suitOrderTest.map(c=>c.id).join()==='sort-joker,sort-qh,sort-jh1,sort-jh2,sort-js');
+check('Value sort starts after Q♥ with hearts and alternates the two J♥ (1.8.1)',suitOrderTest.map(c=>c.id).join()==='sort-joker,sort-qh,sort-jh1,sort-js,sort-jh2');
 const {default:SettingsScreen}=await import('../../components/SettingsScreen');
 let savedConfig: typeof DEFAULT_CONFIG | null=null;
 await act(async()=>root.render(React.createElement(SettingsScreen,{config:DEFAULT_CONFIG,onSave:c=>{savedConfig=c;},onBack:()=>{}})));

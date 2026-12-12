@@ -90,6 +90,8 @@ export class VoiceMesh {
   private camCall = 0;
   private ice: Promise<RTCIceServer[]> | null = null;
   private muted = false;
+  /** 1.8.1: players muted one by one (kept across reconnections and the global switch). */
+  private mutedPlayers = new Set<string>();
   private closed = false;
 
   constructor(private deps: VoiceDeps) {}
@@ -172,7 +174,7 @@ export class VoiceMesh {
       }
       const audio = peer.audio ?? (this.deps.createAudio ? this.deps.createAudio() : document.createElement("audio"));
       audio.autoplay = true;
-      audio.muted = this.muted;
+      audio.muted = this.muted || this.mutedPlayers.has(id);
       audio.srcObject = e.streams[0] ?? new MediaStream([e.track]);
       peer.audio = audio;
       void audio.play?.()?.catch?.(() => {});
@@ -426,8 +428,21 @@ export class VoiceMesh {
 
   muteOthers(on: boolean): void {
     this.muted = on;
-    for (const peer of this.peers.values()) if (peer.audio) peer.audio.muted = on;
+    for (const [id, peer] of this.peers) if (peer.audio) peer.audio.muted = on || this.mutedPlayers.has(id);
     this.deps.onChange();
+  }
+
+  /** 1.8.1: mute (or hear again) one player's voice, on this device only. */
+  mutePlayer(id: string, on: boolean): void {
+    if (on) this.mutedPlayers.add(id);
+    else this.mutedPlayers.delete(id);
+    const audio = this.peers.get(id)?.audio;
+    if (audio) audio.muted = this.muted || on;
+    this.deps.onChange();
+  }
+
+  playerMuted(id: string): boolean {
+    return this.mutedPlayers.has(id);
   }
 
   othersMuted(): boolean {

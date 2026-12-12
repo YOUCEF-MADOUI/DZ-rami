@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
 import WifiNotice from "../WifiNotice";
 import SeatList from "./SeatList";
@@ -27,19 +27,23 @@ interface Props {
   /** 1.8.0: tells the page when a game is on screen (the players panel hides). */
   onInGame?: (inGame: boolean) => void;
   onInviteHandled?: () => void;
+  /** 1.8.1: the 👥 players button beside Menu during a game. */
+  players?: ReactNode;
 }
 type Tab = "list" | "create" | "join";
 const ONLINE_AI_LOCKED = {
   aiDifficulty:
     "Aucun robot dans une table en ligne : ce réglage ne s'applique pas.",
 } as const;
-export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoom, onInviteHandled, onInGame }: Props) {
+export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoom, onInviteHandled, onInGame, players }: Props) {
   const [snapshot, setSnapshot] = useState<OnlineSnapshot | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [canRetry, setCanRetry] = useState(false),
     [errorSerial, setErrorSerial] = useState(0);
+  // 1.8.1: the "table closed after 1 hour" notice, once dismissed.
+  const [dismissedNotice, setDismissedNotice] = useState<number | null>(null);
   const [nameInput, setName] = useState(""),
     [tableName, setTableName] = useState(""),
     [privateTable, setPrivate] = useState(false),
@@ -244,6 +248,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
             }
           }}
           onClaimHost={() => void submit({ command: "claimHost" })}
+          players={players}
         />
       </div>
     );
@@ -528,6 +533,12 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
         ) : (
           /* ---------------- Lobby ---------------- */
           <div className="max-w-md mx-auto space-y-6">
+            {snapshot?.notice && snapshot.notice.at !== dismissedNotice && (
+              <div role="status" data-table-notice className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3 text-sm text-amber-100">
+                <span className="flex-1">⏱️ {snapshot.notice.text}</span>
+                <button type="button" aria-label="Fermer le message" className="text-amber-200" onClick={() => setDismissedNotice(snapshot.notice!.at)}>✕</button>
+              </div>
+            )}
             {playerNameField}
             {tab === "create" && (
               <form

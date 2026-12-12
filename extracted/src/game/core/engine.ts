@@ -8,7 +8,7 @@ import {
   TurnState, TurnAction, RoundResult, Fault, FaultType, CompletedTurnActionSnapshot,
   DEFAULT_CONFIG, INITIAL_THRESHOLDS, GamePhase,
   getCardDisplayName, RoundEndType, ReportRecord, TablePosition,
-  getSeatOrder, JokerPlacement,
+  getSeatOrder, JokerPlacement, OpeningUndo,
 } from './types';
 import { getJokerExtensionChoices, JokerExtensionSide } from './validation';
 import { createDeck, shuffleDeck, dealCards, performTirage } from './deck';
@@ -196,6 +196,7 @@ export function createInitialGameState(
     actionHistory: [],
     lastCompletedTurnAction: null,
     lastCompletedTurnActionsByPlayer: {},
+    faultHistoryByPlayer: {},
     reports: [],
     faults: [],
   };
@@ -272,6 +273,7 @@ function startNewRoundImpl(state: GameState): GameState {
     actionHistory: [],
     lastCompletedTurnAction: null,
     lastCompletedTurnActionsByPlayer: {},
+    faultHistoryByPlayer: {},
     reports: [],
   };
 }
@@ -643,11 +645,17 @@ function confirmOpeningImpl(state: GameState): GameState {
   if (state.config.ramiDirect && player.hand.length > 1) return state;
   // 1.6.0: a SUITE that starts at 0 stays 0 for the whole round.
   const movesSuite = !requirements.waived && initialSuite(state.config) !== 0;
+  const openingUndo: OpeningUndo = {
+    players: state.players, tableCombinations: state.tableCombinations, basePile: state.basePile,
+    suite: state.suite, suiteLocked: state.suiteLocked, lastOpeningTotal: state.lastOpeningTotal,
+    lastOpeningPlayerIndex: state.lastOpeningPlayerIndex, cycleCount: state.cycleCount, faults: state.faults,
+    actionHistoryLength: state.actionHistory.length, turn,
+  };
   return { ...state,
     players: state.players.map(p => p.id === player.id ? { ...p, status: 'opened', openingValue: validation.vierge,
       openingTotal: validation.total, openingSuiteThreshold: requirements.total, openingThreshold: validation.requiredThreshold } : p),
     tableCombinations: [...state.tableCombinations, ...turn.temporaryCombinations],
-    turnState: { ...turn, temporaryCombinations: [], openedThisTurn: true }, suite: movesSuite?Math.max(state.suite, validation.total + 1):state.suite,
+    turnState: { ...turn, temporaryCombinations: [], openedThisTurn: true, openingUndo }, suite: movesSuite?Math.max(state.suite, validation.total + 1):state.suite,
     lastOpeningTotal: movesSuite?validation.total:state.lastOpeningTotal,
     suiteLocked: true, cycleCount: 0, lastOpeningPlayerIndex: requirements.waived?state.lastOpeningPlayerIndex:state.currentPlayerIndex };
 }
@@ -674,6 +682,52 @@ function getDiscardAuditHistory(state: GameState): GameCard[] {
 
 // ---- TAKE BACK (undo an unfinished first pose) ----
 
+/** 1.8.1: « Reprendre » is still possible after the opening was validated, until the discard. */
+export function canTakeBackOpening(state: GameState): boolean {
+  const turn = state.turnState;
+  const player = state.players[state.currentPlayerIndex];
+  return state.phase === 'playing' && !!turn && turn.phase === 'playing' && !!turn.openingUndo &&
+    !!player && turn.playerId === player.id && player.status === 'opened';
+}
+
+/**
+ * Back to just before the opening, then the opening draft returns to the hand.
+ * Only the current player's actions are undone: a carré another player
+ * returned to the base meanwhile stays there.
+ */
+function undoOpening(state: GameState): GameState {
+  const turn = state.turnState!;
+  const undo = turn.openingUndo!;
+  const playerId = turn.playerId;
+  let table = undo.tableCombinations;
+  let basePile = undo.basePile;
+  for (const action of state.actionHistory.slice(undo.actionHistoryLength)) {
+    if (action.type !== 'complete_carre' || action.playerId === playerId) continue;
+    const combo = table.find(item => item.id === action.data.combinationId);
+    if (!combo) continue;
+    table = table.filter(item => item.id !== combo.id);
+    basePile = [...basePile, ...combo.cards];
+  }
+  const restored: GameState = {
+    ...state,
+    players: undo.players,
+    tableCombinations: table,
+    basePile,
+    suite: undo.suite,
+    suiteLocked: undo.suiteLocked,
+    lastOpeningTotal: undo.lastOpeningTotal,
+    lastOpeningPlayerIndex: undo.lastOpeningPlayerIndex,
+    cycleCount: undo.cycleCount,
+    faults: undo.faults,
+    actionHistory: [
+      ...state.actionHistory.slice(0, undo.actionHistoryLength),
+      ...state.actionHistory.slice(undo.actionHistoryLength).filter(action => action.playerId !== playerId),
+    ],
+    turnState: undo.turn,
+  };
+  return takeBackCombinationsImpl(restored);
+}
+
 // Returns all combinations the current (still not-opened) player laid this turn
 // back into their hand. Lets a player reclaim cards when their pose doesn't
 // reach the SUITE, instead of being stuck.
@@ -685,8 +739,9 @@ function takeBackCombinationsImpl(state: GameState): GameState {
     state.turnState.playerId !== state.players[state.currentPlayerIndex]?.id
   ) return state;
   const currentPlayer = state.players[state.currentPlayerIndex];
-  if (currentPlayer.status === 'opened') return state;
   if (state.turnState.actionsThisTurn.some(action => action.type === 'discard')) return state;
+  // 1.8.1: an opening validated this turn is undone as a whole until the discard.
+  if (currentPlayer.status === 'opened') return canTakeBackOpening(state) ? undoOpening(state) : state;
 
   const own = getPlayerTurnCombinations(state, currentPlayer.id);
   if (own.length === 0) return state;
@@ -918,17 +973,62 @@ function recoverJokerStep(
 
 // ---- DISCARD ----
 
-/** A returned carré remains proof of play, scoped to this turn and physical card. */
+/** 1.8.1: two packs — the same value and suit, or two Jokers, are the same card for the player. */
+export function sameCardFace(a: GameCard, b: GameCard): boolean {
+  if (a.isJoker || b.isJoker) return a.isJoker && b.isJoker;
+  return a.rank === b.rank && a.suit === b.suit;
+}
+
+/** Ids of the cards the current player laid on the table (or in his draft) this turn. */
+function cardIdsLaidThisTurn(turn: TurnState): Set<string> {
+  const ids = new Set<string>();
+  for (const action of turn.actionsThisTurn) {
+    if (action.playerId !== turn.playerId) continue;
+    if (action.type === 'place_combination' && Array.isArray(action.data.cardIds)) {
+      for (const id of action.data.cardIds) if (typeof id === 'string') ids.add(id);
+    } else if (action.type === 'add_to_combination' && typeof action.data.cardId === 'string') {
+      ids.add(action.data.cardId);
+    }
+  }
+  return ids;
+}
+
+function findCardAnywhere(state: GameState, cardId: string): GameCard | undefined {
+  const turn = state.turnState;
+  if (turn?.drawnCard?.id === cardId) return turn.drawnCard;
+  for (const player of state.players) {
+    const found = player.hand.find(card => card.id === cardId);
+    if (found) return found;
+  }
+  for (const combo of [...state.tableCombinations, ...(turn?.temporaryCombinations ?? [])]) {
+    const found = combo.cards.find(card => card.id === cardId);
+    if (found) return found;
+  }
+  return [...state.basePile, ...state.discardPile].find(card => card.id === cardId);
+}
+
+/**
+ * A returned carré remains proof of play, scoped to this turn. 1.8.1: the
+ * other card of the same value and suit (second pack), laid this turn, counts
+ * as the chopped card.
+ */
 export function hasPlayedMandatoryChopCard(state: GameState): boolean {
   const turn = state.turnState;
   const cardId = turn?.mandatoryChopCardId;
   if (!turn || !cardId) return false;
+  const chopped = findCardAnywhere(state, cardId);
+  const laid = cardIdsLaidThisTurn(turn);
+  const counts = (card: GameCard) => card.id === cardId || (Boolean(chopped) && laid.has(card.id) && sameCardFace(card, chopped!));
   if ([...state.tableCombinations, ...turn.temporaryCombinations].some(combo =>
-    validateCombination(combo).valid && combo.cards.some(card => card.id === cardId)
+    validateCombination(combo).valid && combo.cards.some(counts)
   )) return true;
   return turn.actionsThisTurn.some(action =>
     action.type === 'complete_carre' && action.playerId === turn.playerId &&
-    Array.isArray(action.data.cardIds) && action.data.cardIds.includes(cardId)
+    Array.isArray(action.data.cardIds) && action.data.cardIds.some(id => {
+      if (id === cardId) return true;
+      const card = typeof id === 'string' ? findCardAnywhere(state, id) : undefined;
+      return Boolean(card && chopped && laid.has(card.id) && sameCardFace(card, chopped));
+    })
   );
 }
 
@@ -986,12 +1086,20 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
   // A Joker recovered this turn must be reused in a valid combination or be the
   // card discarded now. Refuse the turn-ending action instead of adding a
   // retrospective penalty.
-  for (const jokerId of turn.recoveredJokers) {
-    const stillInHand = currentPlayer.hand.some(handCard => handCard.id === jokerId);
-    const usedOnTable = [...state.tableCombinations, ...turn.temporaryCombinations].some(combo =>
-      validateCombination(combo).valid && combo.cards.some(tableCard => tableCard.id === jokerId)
-    );
-    if (stillInHand && card.id !== jokerId && !usedOnTable) return state;
+  // 1.8.1: any other Joker laid this turn in a valid combination (or discarded)
+  // stands in for a recovered Joker kept in hand.
+  const validCombos = [...state.tableCombinations, ...turn.temporaryCombinations].filter(combo => validateCombination(combo).valid);
+  const pendingJokers = turn.recoveredJokers.filter(jokerId =>
+    currentPlayer.hand.some(handCard => handCard.id === jokerId) &&
+    card.id !== jokerId &&
+    !validCombos.some(combo => combo.cards.some(tableCard => tableCard.id === jokerId))
+  );
+  if (pendingJokers.length > 0) {
+    const laid = cardIdsLaidThisTurn(turn);
+    const standIns = validCombos.flatMap(combo => combo.cards)
+      .filter(tableCard => tableCard.isJoker && laid.has(tableCard.id) && !turn.recoveredJokers.includes(tableCard.id)).length +
+      (card.isJoker && !turn.recoveredJokers.includes(card.id) ? 1 : 0);
+    if (standIns < pendingJokers.length) return state;
   }
 
   const validationResult = validateTurnEnd(state, currentPlayer, card);
@@ -1091,6 +1199,15 @@ function discardImpl(state: GameState, cardId: string, faceDown: boolean = false
       ...state.lastCompletedTurnActionsByPlayer,
       [currentPlayer.id]: completedActionSnapshot,
     },
+    faultHistoryByPlayer: lateFaultCandidate(completedActionSnapshot)
+      ? {
+          ...(state.faultHistoryByPlayer ?? {}),
+          [currentPlayer.id]: [
+            ...(state.faultHistoryByPlayer?.[currentPlayer.id] ?? []),
+            compactSnapshot(completedActionSnapshot),
+          ],
+        }
+      : state.faultHistoryByPlayer,
   };
 
   if (hasWon && endType) {
@@ -1146,6 +1263,19 @@ function validateTurnEnd(
 export interface FaultOption {
   type: FaultType;
   label: string;
+}
+
+/** 1.8.1: faults reportable until the next round starts (the playable discard is not). */
+const LATE_FAULTS: readonly FaultType[] = ['opened_without_tierce', 'below_suite', 'insufficient_vierge', 'invalid_combination', 'carre_not_recovered'];
+
+function lateFaultCandidate(snapshot: CompletedTurnActionSnapshot): boolean {
+  return Boolean(snapshot.openedThisTurn) || snapshot.invalidCombinationIds.length > 0 || snapshot.unrecoveredCarreResponsibleIds.length > 0;
+}
+
+/** Same evidence without hands, table or actions (kept for the whole round). */
+function compactSnapshot(snapshot: CompletedTurnActionSnapshot): CompletedTurnActionSnapshot {
+  const { handBeforeDiscard, tableBeforeDiscard, turnActions, ...rest } = snapshot;
+  return Object.freeze({ ...rest });
 }
 
 // The faults a player can report against someone by clicking their name.
@@ -1241,7 +1371,15 @@ function reportFaultImpl(
   }
 
   const label = REPORTABLE_FAULTS.find(fault => fault.type === type)?.label ?? 'Faute';
-  const snapshot = state.lastCompletedTurnActionsByPlayer[accusedId];
+  const latest = state.lastCompletedTurnActionsByPlayer[accusedId];
+  // 1.8.1: opening, combination and carré faults stay reportable for the whole
+  // round: the first earlier turn of the accused that holds this fault is judged.
+  const earlier = LATE_FAULTS.includes(type) && !(latest && isFaultTrue(state, latest, accusedId, type))
+    ? (state.faultHistoryByPlayer?.[accusedId] ?? []).find(candidate =>
+        isFaultTrue(state, candidate, accusedId, type) &&
+        !state.reports.some(report => report.confirmed && report.accusedId === accusedId && report.snapshotId === candidate.id && report.faultType === type))
+    : undefined;
+  const snapshot = earlier ?? latest;
   if (!snapshot) {
     return {
       state,
@@ -1270,6 +1408,19 @@ function reportFaultImpl(
       valid: false,
       message: `Cette faute de ${accused.name} a déjà été sanctionnée.`,
     };
+  }
+
+  // 1.8.1: a playable discard is reported before the next player draws or chops.
+  if (type === 'playable_discard' && isFaultTrue(state, snapshot, accusedId, type)) {
+    const lastTurn = state.lastCompletedTurnAction;
+    const tooLate = (lastTurn != null && lastTurn.id !== snapshot.id) || (state.phase === 'playing' && Boolean(state.turnState?.hasDrawn));
+    if (tooLate) {
+      return {
+        state,
+        valid: false,
+        message: `Signalement trop tard : la carte jouable se signale avant que le joueur suivant pioche ou chope.`,
+      };
+    }
   }
 
   const record: ReportRecord = {
@@ -1513,28 +1664,56 @@ export function getCarreResponsibleId(combo: Combination, config: GameConfig): s
  * A TRUE carré (four natural cards, no Joker) may be returned to the base.
  * A brelan — including a brelan completed by a Joker — never qualifies.
  */
-export function canReturnCarreToBase(state: GameState, combinationId: string): boolean {
+/**
+ * 1.8.1: the player responsible for a true carré may return it at any moment of
+ * the round, during anyone's turn. `playerId` defaults to the current player.
+ */
+export function canReturnCarreToBase(state: GameState, combinationId: string, playerId?: string): boolean {
   if (state.phase !== 'playing') return false;
   const turn = state.turnState;
-  if (!turn || turn.phase !== 'playing') return false;
-  const currentPlayer = state.players[state.currentPlayerIndex];
-  if (!currentPlayer || turn.playerId !== currentPlayer.id) return false;
+  if (!turn) return false;
+  const actorId = playerId ?? state.players[state.currentPlayerIndex]?.id;
+  const actor = state.players.find(player => player.id === actorId);
+  if (!actor) return false;
 
-  const combo = state.tableCombinations.find(item => item.id === combinationId);
+  const combo = state.tableCombinations.find(item => item.id === combinationId)
+    ?? draftCarreOf(state, combinationId, actor.id);
   if (!combo) return false;
   if (!isTrueCarre(combo)) return false;
-  return getCarreResponsibleId(combo, state.config) === currentPlayer.id;
+  return getCarreResponsibleId(combo, state.config) === actor.id;
+}
+
+/** A carré in the opening the current player is building (before his discard). */
+function draftCarreOf(state: GameState, combinationId: string, actorId: string): Combination | undefined {
+  const turn = state.turnState;
+  const current = state.players[state.currentPlayerIndex];
+  if (!turn || turn.phase !== 'playing' || !current || current.id !== actorId || turn.playerId !== actorId) return undefined;
+  if (current.status !== 'not_opened') return undefined;
+  const combo = turn.temporaryCombinations.find(item => item.id === combinationId && item.ownerId === actorId);
+  // Only when the opening itself is valid: it is laid before the carré leaves.
+  return combo && confirmOpeningImpl(state) !== state ? combo : undefined;
 }
 
 /** Remove the carré from the table and place its four cards into the base. */
-function returnCarreToBaseImpl(input: GameState, combinationId: string): GameState {
-  const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
-  if (!state || !canReturnCarreToBase(state, combinationId)) return input;
+function returnCarreToBaseImpl(input: GameState, combinationId: string, playerId?: string): GameState {
+  const actorId = playerId ?? input.players[input.currentPlayerIndex]?.id;
+  if (!canReturnCarreToBase(input, combinationId, actorId)) return input;
+  const isCurrent = actorId === input.players[input.currentPlayerIndex]?.id && input.turnState?.playerId === actorId;
+  let state: GameState | null = input;
+  if (isCurrent && input.turnState?.phase === 'playing') {
+    // Opening in progress: the opening is laid first (it must be valid with
+    // the carré counted), then the carré goes to the base.
+    state = draftCarreOf(input, combinationId, actorId!)
+      ? (() => { const opened = confirmOpeningImpl(input); return opened === input ? null : opened; })()
+      : openDraftBeforeTablePlay(input, combinationId);
+  }
+  if (!state || !canReturnCarreToBase(state, combinationId, actorId)) return input;
 
-  const combo = state.tableCombinations.find(item => item.id === combinationId)!;
+  const combo = state.tableCombinations.find(item => item.id === combinationId);
+  if (!combo) return input;
   const action: TurnAction = {
     type: 'complete_carre',
-    playerId: state.players[state.currentPlayerIndex].id,
+    playerId: actorId!,
     data: { combinationId, cardIds: combo.cards.map(card => card.id) },
     timestamp: Date.now(),
   };
@@ -1543,11 +1722,10 @@ function returnCarreToBaseImpl(input: GameState, combinationId: string): GameSta
     ...state,
     tableCombinations: state.tableCombinations.filter(item => item.id !== combinationId),
     basePile: [...state.basePile, ...combo.cards],
-
-    turnState: {
-      ...state.turnState!,
-      actionsThisTurn: [...state.turnState!.actionsThisTurn, action],
-    },
+    // Out of turn, the action is only in the history: the current turn is not his.
+    turnState: isCurrent
+      ? { ...state.turnState!, actionsThisTurn: [...state.turnState!.actionsThisTurn, action] }
+      : state.turnState,
     actionHistory: [...state.actionHistory, action],
   };
 }
@@ -1622,6 +1800,13 @@ export function getAvailableActions(state: GameState, perspectivePlayerId?: stri
     break;
   }
 
+  // A TRUE carré (never a brelan, never a carré holding a Joker) may be
+  // returned to the base by the player responsible for it, at any moment
+  // (1.8.1), including from the opening being built.
+  result.returnableCarreIds = [...state.tableCombinations, ...ts.temporaryCombinations]
+    .filter(combo => canReturnCarreToBase(state, combo.id, viewerId))
+    .map(combo => combo.id);
+
   if (ts.phase === 'must_draw') {
     // drawCard itself handles deck recycling/null-round termination, so the
     // action remains available when the current deck has reached zero.
@@ -1651,11 +1836,6 @@ export function getAvailableActions(state: GameState, perspectivePlayerId?: stri
     ));
     result.canCancelChop = Boolean(ts.drawSource === 'chop' && ts.drawnCard && onlyUndoableActions && choppedCardStillInTurn);
 
-    // A TRUE carré (never a brelan, never a carré holding a Joker) may be
-    // returned to the base by the player responsible for it.
-    result.returnableCarreIds = state.tableCombinations
-      .filter(combo => canReturnCarreToBase(state, combo.id))
-      .map(combo => combo.id);
 
     const currentTurnCombinations = [...state.tableCombinations, ...ts.temporaryCombinations];
     for (const combo of currentTurnCombinations) {

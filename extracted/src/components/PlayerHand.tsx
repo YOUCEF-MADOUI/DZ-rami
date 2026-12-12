@@ -116,14 +116,14 @@ export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,
   return <div className="hand-layout flex flex-col">
     <div className="hand-sortbar flex gap-1 px-2 py-1 bg-slate-900/30 border-b border-slate-700/50 items-center overflow-x-auto">
       <span className="text-[10px] text-slate-500 mr-1">TRIER:</span>
-      {(['suit','rank'] as const).map(mode=><button key={mode} onClick={()=>onSortChange(mode)} className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${sortMode===mode?'bg-amber-500 text-white':'bg-slate-700 text-slate-300'}`}>{mode==='suit'?'♠♥♦♣ Couleur':'🃏 A→K Valeur'}</button>)}
-      {sortMode==='manual'&&<span className="text-[10px] text-amber-400 ml-1">Manuel</span>}
+      {/* 1.8.1: A→K is always on; a tap re-sorts the cards that were moved too. */}
+      <button data-sort-rank title="Tout retrier de A à K (même les cartes déplacées)" onClick={()=>onSortChange('rank')} className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-amber-500 text-white">🃏 A→K Valeur</button>
       {groups.length>0&&<span className="text-[10px] text-green-400 ml-auto whitespace-nowrap">{groups.length} combinaison{groups.length>1?'s':''} détectée{groups.length>1?'s':''}</span>}
     </div>
     {/* Landscape phones: one button cycles the sort (the bar above is hidden there). */}
-    <button type="button" className="hand-sort-cycle" aria-label={`Trier : ${sortMode==='suit'?'couleur':sortMode==='rank'?'valeur':'manuel'} (changer)`}
-      onClick={()=>onSortChange(sortMode==='suit'?'rank':'suit')}>
-      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">{sortMode==='suit'?'♠♥':sortMode==='rank'?'A→K':'✋'}</span>
+    <button type="button" className="hand-sort-cycle" aria-label="Tout retrier de A à K"
+      onClick={()=>onSortChange('rank')}>
+      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">A→K</span>
     </button>
     <div ref={containerRef} className="hand-fan relative"
       onPointerDownCapture={()=>{if(!gesture.current)suppressClick.current=false;}}

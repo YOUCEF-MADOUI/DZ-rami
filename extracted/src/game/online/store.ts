@@ -11,6 +11,8 @@ export interface Session {
   requests: string[];
   /** Stable bearer identity of the browser/device, independent of the session. */
   identity?: string;
+  /** 1.8.1: why the player's table disappeared (shown for a few minutes). */
+  notice?: { text: string; at: number };
 }
 export interface Member {
   session: string;
@@ -65,6 +67,8 @@ export interface Room {
   absentVotes?: Record<string, string[]>;
   /** 1.6.0: due players already announced (one push when a countdown ends). */
   absentDueKey?: string;
+  /** 1.8.1: last command of a player on this table (robot moves excluded). */
+  actedAt?: number;
 }
 export interface Store {
   sequence?: number;

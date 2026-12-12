@@ -1,6 +1,6 @@
 "use client";
 import SeatAddFriend from "@/components/social/SeatAddFriend";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
 import AbsentCountdown from "./AbsentCountdown";
@@ -11,7 +11,7 @@ import GameInfo from "../GameInfo";
 import { situationHints } from "@/game/ui/hints";
 import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
-import VoiceControls from "../VoiceControls";
+import VoiceControls, { PlayerVoiceToggle } from "../VoiceControls";
 import VoiceMicToggle from "../VoiceMicToggle";
 import CameraToggle from "../CameraToggle";
 import VideoStrip from "../VideoStrip";
@@ -28,7 +28,7 @@ import {
   type JokerPlacement,
   SUIT_SYMBOLS,
 } from "@/game/core/types";
-import { detectHandGroupsWithJokers, moveBlock, MIN_LOCK_SIZE } from "@/game/core/hand-groups";
+import { detectHandGroupsWithJokers, MIN_LOCK_SIZE } from "@/game/core/hand-groups";
 import {
   detectCombinationType,
   resolveJokerPlacement,
@@ -44,7 +44,8 @@ import {
   playerColor,
 } from "../presentation/table-order";
 import { isTeamMode, teamOf, TEAM_NAMES } from "@/game/core/team-rules";
-import { sortCards } from "../GameScreen";
+import { arrangeHand, moveInLayout } from "@/game/ui/hand-layout";
+import { canLockSelection } from "@/game/ui/lock-selection";
 import { planSelectionPlacement } from "@/game/core/selection-groups";
 import PlayerHand, { type SortMode } from "../PlayerHand";
 import CardView from "../CardView";
@@ -70,10 +71,15 @@ interface Props {
   onClaimHost: () => void;
   /** Connection details shown in the ⓘ panel (1.4.1). */
   statusDetails?: string[];
+  /** 1.8.1: the 👥 players button beside Menu. */
+  players?: ReactNode;
 }
 interface HandView {
+  /** Hand order after the last move (1.8.1: always A→K around the moved cards). */
   order: string[];
   locks: string[][];
+  /** 1.8.1: cards the player moved, kept at their place. */
+  pinned?: string[];
   mode: SortMode;
 }
 export default function OnlineGameScreen({
@@ -84,6 +90,7 @@ export default function OnlineGameScreen({
   onLeave,
   onClaimHost,
   statusDetails = [],
+  players,
 }: Props) {
   const spectator = room.viewerRole === "spectator";
   const game = room.game!,
@@ -122,12 +129,15 @@ export default function OnlineGameScreen({
         // A restored lock must still hold a real combination.
         return {
           ...saved,
+          mode: "rank",
+          // Before 1.8.1 a manual order pinned nothing: the hand is sorted again.
+          pinned: Array.isArray(saved.pinned) ? saved.pinned : [],
           locks: (saved.locks as string[][]).filter(
             (ids) => Array.isArray(ids) && ids.length >= MIN_LOCK_SIZE,
           ),
         };
     } catch {}
-    return { order: [], locks: [], mode: "rank" };
+    return { order: [], locks: [], pinned: [], mode: "rank" };
   });
   const [selected, setSelected] = useState<string[]>([]),
     [scores, setScores] = useState(false),
@@ -146,15 +156,7 @@ export default function OnlineGameScreen({
     } catch {}
   }, [storageKey, view]);
   const byId = new Map(game.localHand.map((c) => [c.id, c]));
-  const cards =
-    view.mode === "manual"
-      ? [
-          ...view.order
-            .map((id) => byId.get(id))
-            .filter((c): c is GameCard => !!c),
-          ...game.localHand.filter((c) => !view.order.includes(c.id)),
-        ]
-      : sortCards(game.localHand, view.mode);
+  const cards = arrangeHand(game.localHand, { order: view.order, pinned: view.pinned ?? [] });
   const selection = cards.filter((c) => selected.includes(c.id)),
     selectedIds = selection.map((c) => c.id);
   // A lock always holds a real combination (three cards or more).
@@ -166,7 +168,9 @@ export default function OnlineGameScreen({
       game.currentPlayerId === game.viewerId &&
       game.phase === "playing",
     canPlay = mine && !disabled && game.turnPhase === "playing",
-    actions = game.actions;
+    actions = game.actions,
+    // 1.8.1: returned by its owner at any moment, even off turn.
+    carreIds = game.returnableCarreIds ?? actions?.returnableCarreIds ?? [];
   const mainAction = primaryAction({
     mine,
     phase: game.turnPhase ?? "",
@@ -301,10 +305,11 @@ export default function OnlineGameScreen({
         ))}
       </div>
       <div className="flex gap-1">
-        {!large && actions?.returnableCarreIds.includes(combo.id) && (
+        {!large && carreIds.includes(combo.id) && (
           <button
             className="text-xs text-amber-200"
-            disabled={!canPlay}
+            data-return-carre={combo.id}
+            disabled={spectator || disabled}
             onClick={(e) => {
               e.stopPropagation();
               void act({ type: "returnCarre", comboId: combo.id });
@@ -388,6 +393,7 @@ export default function OnlineGameScreen({
     >
       <GameSideColumn
         onMenu={onBack}
+        players={players}
         onStats={() => setScores(true)}
         suite={game.suite}
         info={<GameInfo situation={infoHints} details={statusDetails} />}
@@ -576,6 +582,7 @@ export default function OnlineGameScreen({
                       {p.isAI && <span data-bot-badge aria-label="robot">🤖 </span>}
                       {p.name} ({p.handCount}){" "}
                       {voice?.speaking(p.id) && <span data-voice-speaking aria-label="parle">🔊</span>}
+                      {voice?.playerMuted(p.id) && <span data-voice-muted aria-label="voix coupée">🔇</span>}
                       {p.status === "opened" ? "✓" : ""}
                     </button>
                     {!p.isAI && p.id !== room.viewerId && (
@@ -762,25 +769,12 @@ export default function OnlineGameScreen({
                     Récupérer le Joker
                   </button>
                 )}
-                {game.myDraft.length > 0 && (
+                {(game.myDraft.length > 0 || !!game.canUndoOpening) && (
                   <button
                     onClick={() => void act({ type: "takeBack" })}
                     className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0"
                   >
                     ↩️ Reprendre
-                  </button>
-                )}
-                {!!actions?.returnableCarreIds.length && (
-                  <button
-                    onClick={() =>
-                      void act({
-                        type: "returnCarre",
-                        comboId: actions.returnableCarreIds[0],
-                      })
-                    }
-                    className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900"
-                  >
-                    📦 Rentrer le carré dans la base
                   </button>
                 )}
                 {selection.length === 1 &&
@@ -797,7 +791,7 @@ export default function OnlineGameScreen({
                     🃏 RJ
                   </button>
                 )}
-                {selection.length >= MIN_LOCK_SIZE && (
+                {canLockSelection(selectedIds, locks, selectionPlacements?.length ?? 0) && (
                   <button
                     onClick={() =>
                       setView((v) => ({
@@ -825,13 +819,23 @@ export default function OnlineGameScreen({
                 )}
               </>
             )}
+            {!spectator && carreIds.length > 0 && (
+              <button
+                onClick={() => void act({ type: "returnCarre", comboId: carreIds[0] })}
+                disabled={disabled}
+                data-return-carre-bar
+                className="text-xs px-3 py-1.5 whitespace-nowrap flex-shrink-0 rounded-lg font-bold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-900"
+              >
+                📦 Rentrer le carré dans la base
+              </button>
+            )}
           </div>
           <PlayerHand
             cards={cards}
             selectedCards={selectedIds}
             groups={detectHandGroupsWithJokers(cards)}
             sortMode={view.mode}
-            onSortChange={(mode) => setView((v) => ({ ...v, mode }))}
+            onSortChange={() => setView((v) => ({ ...v, mode: "rank", order: [], pinned: [] }))}
             onSelectCard={(id) =>
               setSelected((s) =>
                 s.includes(id) ? s.filter((i) => i !== id) : [...s, id],
@@ -891,9 +895,9 @@ export default function OnlineGameScreen({
             onReorder={(block, to) =>
               setView((v) => ({
                 ...v,
-                mode: "manual",
-                order: moveBlock(
+                ...moveInLayout(
                   cards.map((c) => c.id),
+                  { order: v.order, pinned: v.pinned ?? [] },
                   block,
                   to,
                 ),
@@ -1053,6 +1057,14 @@ export default function OnlineGameScreen({
             )}
             {report && (
               <div>
+                {voice && !game.players.find((p) => p.id === report)?.isAI && (
+                  <PlayerVoiceToggle
+                    key={report}
+                    mesh={voice}
+                    playerId={report}
+                    name={game.players.find((p) => p.id === report)?.name ?? ""}
+                  />
+                )}
                 <h2>
                   Signaler {game.players.find((p) => p.id === report)?.name}
                 </h2>

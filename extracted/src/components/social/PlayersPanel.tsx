@@ -42,7 +42,10 @@ export default function PlayersPanel({
   onExpandedChange,
   onCreateTable,
   notifications,
+  inGame = false,
 }: {
+  /** 1.8.1: during a game — starts folded; the bubble shows on wide screens only. */
+  inGame?: boolean;
   expanded?: boolean;
   onExpandedChange?: (open: boolean) => void;
   /** The invitation needs a table: opens the online lobby. */
@@ -50,11 +53,12 @@ export default function PlayersPanel({
   notifications?: ReactNode;
 }) {
   const { view, command, threads, unreadCount, counts, people } = useSocial();
-  const [ownOpen, setOwnOpen] = useState(() => !readFolded());
+  const [ownOpen, setOwnOpen] = useState(() => !inGame && !readFolded());
   const open = expanded ?? ownOpen;
   const setOpen = (next: boolean) => {
     try {
-      window.sessionStorage.setItem(STORAGE_KEY, next ? "open" : "closed");
+      // The menus remember the panel; a game never changes that choice.
+      if (!inGame) window.sessionStorage.setItem(STORAGE_KEY, next ? "open" : "closed");
     } catch {
       // private mode: only for this screen
     }
@@ -175,7 +179,8 @@ export default function PlayersPanel({
         data-panel-pill
         onClick={() => setOpen(true)}
         aria-label="Ouvrir le volet joueurs"
-        className="fixed bottom-20 right-2 z-[44] flex items-center gap-1.5 rounded-full bg-slate-900/95 py-1 pl-1 pr-2 text-white shadow-xl ring-1 ring-slate-700"
+        data-in-game={inGame || undefined}
+        className={`fixed bottom-20 right-2 z-[44] ${inGame ? "hidden lg:flex" : "flex"} items-center gap-1.5 rounded-full bg-slate-900/95 py-1 pl-1 pr-2 text-white shadow-xl ring-1 ring-slate-700`}
       >
         <span className="relative">
           <Avatar id={me.id} avatar={me.avatar} photoRev={me.photoRev} size={34} />

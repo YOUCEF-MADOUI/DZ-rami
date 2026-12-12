@@ -78,6 +78,7 @@ const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
 function pair(opts: { fail?: boolean; micDenied?: boolean; camDenied?: boolean } = {}) {
   FakePC.all = [];
   const meshes: Record<string, VoiceMesh> = {};
+  const audios: HTMLAudioElement[] = [];
   const mic = { getTracks: () => [track], getAudioTracks: () => [track] };
   const track = { enabled: true, stop: vi.fn() };
   const getMic = vi.fn(async () => { if (opts.micDenied) throw new DOMException('denied', 'NotAllowedError'); return mic as unknown as MediaStream; });
@@ -92,12 +93,12 @@ function pair(opts: { fail?: boolean; micDenied?: boolean; camDenied?: boolean }
     getMic,
     getCam,
     onChange: () => {},
-    createAudio: () => ({ muted: false, srcObject: null, play: async () => {} }) as unknown as HTMLAudioElement,
+    createAudio: () => { const el = { muted: false, srcObject: null, play: async () => {} } as unknown as HTMLAudioElement; audios.push(el); return el; },
   });
   meshes['player-1'] = make('player-1');
   meshes['player-2'] = make('player-2');
   meshes['player-3'] = make('player-3');
-  return { a: meshes['player-1'], b: meshes['player-2'], c: meshes['player-3'], getMic, track, getCam, cam, camTrack };
+  return { a: meshes['player-1'], b: meshes['player-2'], c: meshes['player-3'], getMic, track, getCam, cam, camTrack, audios };
 }
 
 describe('VoiceMesh', () => {
@@ -173,6 +174,36 @@ describe('VoiceMesh', () => {
     a.muteOthers(true);
     expect(a.othersMuted()).toBe(true);
     void audio;
+  });
+
+  it('1.8.1: mutes one player only, and keeps it through the global switch', async () => {
+    const { a, b, c, audios } = pair();
+    a.setPeers(['player-2', 'player-3']);
+    await settle();
+    // a's two connections are created first: to player-2, then to player-3.
+    const [pcTo2, pcTo3] = FakePC.all;
+    b.setPeers(['player-1']);
+    c.setPeers(['player-1']);
+    await settle();
+    pcTo2.ontrack?.({ streams: [{}], track: {} });
+    const audioOf2 = audios.at(-1)!;
+    pcTo3.ontrack?.({ streams: [{}], track: {} });
+    const audioOf3 = audios.at(-1)!;
+    expect(audioOf2).not.toBe(audioOf3);
+
+    a.mutePlayer('player-2', true);
+    expect(a.playerMuted('player-2')).toBe(true);
+    expect(a.playerMuted('player-3')).toBe(false);
+    expect(audioOf2.muted).toBe(true);
+    expect(audioOf3.muted).toBe(false);
+
+    a.muteOthers(true);
+    a.muteOthers(false);
+    expect(audioOf2.muted).toBe(true);
+    expect(audioOf3.muted).toBe(false);
+
+    a.mutePlayer('player-2', false);
+    expect(audioOf2.muted).toBe(false);
   });
 
   it('shows who is speaking from the received audio level', async () => {

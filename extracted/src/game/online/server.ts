@@ -46,6 +46,11 @@ const PRESENCE_MS = 15000;
 const ABANDONED_LOBBY_MS = 90000;
 /** 1.5.0: a table (started or not) whose humans are all away this long is deleted. */
 const HUMANS_GONE_MS = 300000;
+/** 1.8.1: a table where no player acted for one hour is closed. */
+export const IDLE_TABLE_MS = 3600000;
+/** 1.8.1: how long the "table closed" notice is shown to its former players. */
+const NOTICE_MS = 600000;
+const IDLE_NOTICE = "Table fermée : aucune action pendant 1 heure.";
 /** 1.5.0: one robot step about every 1.2 s, so humans can follow it. */
 export const BOT_TICK_MS = 1200;
 const DIFFICULTIES: readonly AIDifficulty[] = ["easy", "normal", "hard"];
@@ -330,11 +335,20 @@ export class OnlineService {
       ...room.members.filter((m) => !isBot(m)).map((m) => this.seenAt(m.session)),
     );
     const humansGone = this.now() - humansLast > HUMANS_GONE_MS;
-    return empty || abandoned || expired || humansGone;
+    return empty || abandoned || expired || humansGone || this.idle(room);
+  }
+  /** 1.8.1: nobody acted (a command from a player) for one hour. Robots don't count. */
+  private idle(room: Room): boolean {
+    return this.now() - (room.actedAt ?? room.updated) > IDLE_TABLE_MS;
   }
   private prune(next: Store) {
     for (const room of Object.values(next.rooms)) {
       if (this.stale(room)) {
+        if (this.idle(room) && room.members.length > 0) {
+          const notice = { text: IDLE_NOTICE, at: this.now() };
+          for (const s of [...room.members, ...(room.spectators ?? [])])
+            if (next.sessions[s.session]) next.sessions[s.session].notice = notice;
+        }
         delete next.rooms[room.id];
         for (const member of room.members)
           if (next.sessions[member.session])
@@ -512,7 +526,7 @@ export class OnlineService {
     };
   }
   snapshot(token: string): OnlineSnapshot {
-    const { key, session } = this.auth(token);
+    const { key } = this.auth(token);
     // Opportunistic sweep: expired/ghost tables never reach the lobby list.
     // Cheap check first: the store is only cloned when a table must go.
     if (Object.values(this.data.rooms).some((r) => this.stale(r))) {
@@ -520,6 +534,8 @@ export class OnlineService {
       this.prune(next);
       this.save(next);
     }
+    // Read after the sweep: it may have just left a notice on this session.
+    const session = this.data.sessions[key];
     const room = session.roomId ? this.data.rooms[session.roomId] : undefined;
     const active = (r: Room) =>
       this.now() -
@@ -590,6 +606,18 @@ export class OnlineService {
                 member && state.turnState?.playerId === viewerId
                   ? clone(state.turnState.temporaryCombinations)
                   : [],
+              canUndoOpening:
+                !!member && state.turnState?.playerId === viewerId && engine.canTakeBackOpening(state),
+              // 1.8.1: the carrés this viewer may return now (table only off turn: no hand data).
+              returnableCarreIds:
+                member && state.phase === "playing"
+                  ? [
+                      ...state.tableCombinations,
+                      ...(state.turnState?.playerId === viewerId ? state.turnState.temporaryCombinations : []),
+                    ]
+                      .filter((c) => engine.canReturnCarreToBase(state, c.id, viewerId))
+                      .map((c) => c.id)
+                  : [],
               // getAvailableActions examines the active hand: NEVER call/send it for a non-active viewer.
               actions:
                 member && state.players[state.currentPlayerIndex].id === viewerId
@@ -616,6 +644,9 @@ export class OnlineService {
         .filter((r) => !r.private && active(r) && this.present(r))
         .map((r) => this.summary(r)),
       retentionMinutes: this.retentionMinutes,
+      ...(session.notice && this.now() - session.notice.at < NOTICE_MS
+        ? { notice: session.notice }
+        : {}),
     };
   }
   /**
@@ -1274,8 +1305,10 @@ export class OnlineService {
         const action = record(input.action),
           type = text(action.type, "Action", 40),
           viewerId = `player-${member.slot}`;
+        // 1.8.1: a carré is returned to the base at any moment by its owner.
+        const anyTurn = type === "report" || type === "returnCarre";
         if (
-          type !== "report" &&
+          !anyTurn &&
           state!.players[state!.currentPlayerIndex].id !== viewerId
         )
           fail("Ce n’est pas votre tour.", 403);
@@ -1376,6 +1409,7 @@ export class OnlineService {
             updated = engine.returnCarreToBase(
               state!,
               text(action.comboId, "Combinaison"),
+              viewerId,
             );
             break;
           case "report": {
@@ -1405,7 +1439,9 @@ export class OnlineService {
           );
         assertDeckIntegrity(updated);
         if (type !== "report") {
-          this.markTurn(r, state!, updated);
+          // An out-of-turn carré return does not restart the current player's clock.
+          if (state!.players[state!.currentPlayerIndex].id === viewerId)
+            this.markTurn(r, state!, updated);
           if (r.absentVotes) delete r.absentVotes[viewerId];
         }
         markRoundEnd(r, state!, updated, this.now());
@@ -1416,6 +1452,7 @@ export class OnlineService {
     if (room) {
       room.revision++;
       room.updated = this.now();
+      room.actedAt = this.now();
     }
     session.requests.push(requestId);
     session.requests = session.requests.slice(-128);

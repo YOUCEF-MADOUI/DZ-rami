@@ -4,7 +4,7 @@ import { GameState } from './types';
 import { KeyValueStorage } from './config-storage';
 import { assertDeckIntegrity } from './deck-integrity';
 export const SOLO_STORAGE_KEY='dz-rami:solo:v1';
-export interface SoloView { sortMode:'rank'|'suit'|'manual'; manualOrder:string[]; lockedSets:string[][]; selectedCards:string[]; }
+export interface SoloView { sortMode:'rank'|'suit'|'manual'; manualOrder:string[]; /** 1.8.1: moved cards, kept at their place. */ pinned?:string[]; lockedSets:string[][]; selectedCards:string[]; }
 export interface SoloSession { version:1; state:GameState; view:SoloView; }
 export function saveSoloSession(storage:KeyValueStorage,session:SoloSession): boolean {
   try {
