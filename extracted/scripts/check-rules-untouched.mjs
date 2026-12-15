@@ -5,7 +5,9 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: 366dc80, 1.8.1, last rule change: a card of the same value and suit
+ * Base: a27dca4, 1.8.2, last rule change: whoever goes out (RS / RJ; the whole team
+ * in 2v2) keeps no CHOP malus; the opening CHOP malus can be switched off.
+ * Before: 366dc80, 1.8.1: a card of the same value and suit
  * (or any Joker) stands for the chopped card / recovered Joker; playable
  * discard reported before the next draw, other faults until the next round;
  * carré returned at any moment and from the opening; « Reprendre » undoes a
@@ -23,7 +25,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "366dc80";
+const base = process.argv[2] || "a27dca4";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
