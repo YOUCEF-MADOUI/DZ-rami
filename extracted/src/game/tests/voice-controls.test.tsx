@@ -1,9 +1,9 @@
-// 1.4.1: 🎤 toggle in the top bar (tap on / tap off), mute toggle and unavailable notices.
+// 1.8.2: one button for the mic and the camera; mute toggle and unavailable notices.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import VoiceControls from '@/components/VoiceControls';
-import VoiceMicToggle from '@/components/VoiceMicToggle';
+import MediaButton from '@/components/MediaButton';
 import GameScreen from '@/components/GameScreen';
 import { DEFAULT_CONFIG, type GameConfig } from '../core/types';
 import { createInitialGameState, performDrawing, startNewRound } from '../core/engine';
@@ -26,42 +26,48 @@ function fakeMesh(result: 'ok' | 'denied' = 'ok') {
   let muted = false;
   return {
     talk: vi.fn(async () => result),
+    camera: vi.fn(async () => 'ok' as const),
     muteOthers: vi.fn((on: boolean) => { muted = on; }),
     othersMuted: () => muted,
   };
 }
+const openMenu = () => act(() => (host!.querySelector('[data-media]') as HTMLButtonElement).click());
 const micButton = () => host!.querySelector('[data-voice-mic]') as HTMLButtonElement;
 const tap = () => act(async () => { micButton().click(); await Promise.resolve(); await Promise.resolve(); });
 
-describe('VoiceMicToggle', () => {
-  it('one tap opens the mic (🔴), another tap closes it', async () => {
+describe('MediaButton: son', () => {
+  it('« Activer le son » opens the mic, « Couper le son » closes it', async () => {
     const mesh = fakeMesh();
-    mount(<VoiceMicToggle mesh={mesh} />);
-    expect(micButton().textContent).toContain('🎤');
+    mount(<MediaButton mesh={mesh} />);
+    openMenu();
+    expect(micButton().textContent).toContain('Activer le son');
     expect(micButton().getAttribute('aria-pressed')).toBe('false');
     await tap();
     expect(mesh.talk).toHaveBeenLastCalledWith(true);
-    expect(micButton().textContent).toContain('🔴');
+    expect(micButton().textContent).toContain('Couper le son');
+    expect(host!.querySelector('[data-media]')!.textContent).toBe('🔴🎤');
     expect(micButton().getAttribute('aria-pressed')).toBe('true');
     await tap();
     expect(mesh.talk).toHaveBeenLastCalledWith(false);
-    expect(micButton().textContent).toContain('🎤');
+    expect(micButton().textContent).toContain('Activer le son');
   });
 
   it('closes the mic when the app goes to the background', async () => {
     const mesh = fakeMesh();
-    mount(<VoiceMicToggle mesh={mesh} />);
+    mount(<MediaButton mesh={mesh} />);
+    openMenu();
     await tap();
     const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
     hidden.mockRestore();
     expect(mesh.talk).toHaveBeenLastCalledWith(false);
-    expect(micButton().textContent).toContain('🎤');
+    expect(micButton().textContent).toContain('Activer le son');
   });
 
   it('closes the mic when leaving the table', async () => {
     const mesh = fakeMesh();
-    mount(<VoiceMicToggle mesh={mesh} />);
+    mount(<MediaButton mesh={mesh} />);
+    openMenu();
     await tap();
     act(() => root!.unmount());
     root = null;
@@ -81,21 +87,39 @@ describe('VoiceMicToggle', () => {
       } else if (opened) live = false;
       return 'ok' as const;
     });
-    mount(<VoiceMicToggle mesh={{ talk } as never} />);
+    mount(<MediaButton mesh={{ talk, camera: vi.fn() } as never} />);
+    openMenu();
     await tap();
     const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
     hidden.mockRestore();
     await act(async () => { resolve(); await new Promise(r => setTimeout(r, 0)); });
     expect(live).toBe(false);
-    expect(micButton().textContent).toContain('🎤');
+    expect(micButton().textContent).toContain('Activer le son');
   });
 
   it('a refused microphone shows 🎤🚫 and how to allow it', async () => {
-    mount(<VoiceMicToggle mesh={fakeMesh('denied')} />);
+    mount(<MediaButton mesh={fakeMesh('denied')} />);
+    openMenu();
     await tap();
     expect(micButton().textContent).toContain('🎤🚫');
     expect(host!.textContent).toContain('micro');
+  });
+});
+
+describe('MediaButton: menu', () => {
+  it('one button holds both switches; closing the menu keeps the sound on', async () => {
+    const mesh = fakeMesh();
+    mount(<MediaButton mesh={mesh} />);
+    expect(host!.querySelectorAll('button')).toHaveLength(1);
+    openMenu();
+    expect(host!.querySelector('[data-media-menu]')!.textContent).toBe('🎤Activer le son📷Activer la caméra');
+    await tap();
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(host!.querySelector('[data-media-menu]')).toBeNull();
+    expect(mesh.talk).toHaveBeenCalledTimes(1);
+    expect(mesh.camera).not.toHaveBeenCalled();
+    expect(host!.querySelector('[data-media]')!.textContent).toBe('🔴🎤');
   });
 });
 

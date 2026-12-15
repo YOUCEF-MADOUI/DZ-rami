@@ -27,14 +27,13 @@ import OpponentHand from './OpponentHand';
 import BasePile from './BasePile';
 import { projectPlayerView, PublicPlayer } from '@/game/core/public-view';
 import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
-import { arrangeHand, moveInLayout, sortByRank, EMPTY_LAYOUT, type HandLayout } from '@/game/ui/hand-layout';
+import { orderHand, sortHand } from '@/game/ui/hand-layout';
 import { canLockSelection } from '@/game/ui/lock-selection';
-import PlayerHand, { SortMode } from './PlayerHand';
+import PlayerHand from './PlayerHand';
 import HotseatPassScreen from './HotseatPassScreen';
 import { useMonetization } from '@/game/ads/MonetizationProvider';
 import GameSideColumn from './GameSideColumn';
 import GameInfo from './GameInfo';
-import { situationHints } from '@/game/ui/hints';
 import { primaryAction } from '@/game/ui/primary-action';
 import TableZoom, { TableZoomToggle } from './TableZoom';
 import { frameFromGame, useGameSounds } from '@/game/audio/useGameSounds';
@@ -74,55 +73,10 @@ export function buildGridAreas(playerCount: number): string {
   return rows.map(row => `"${row.join(' ')}"`).join(' ');
 }
 
-/** Exported for tests: the hand ordering used by the player's hand strip (1.8.1: always A→K). */
-export function sortCards(cards: GameCard[], _mode?: SortMode): GameCard[] {
-  void _mode;
-  return sortByRank(cards);
-}
-
 /** Short label for the card a Joker stands for, e.g. "9♥". */
 function jokerRepresentsLabel(combo: Combination): string | null {
   const metadata = getJokerRepresentation(combo);
   return metadata?.candidates.map(c => `${c.rank}${SUIT_SYMBOLS[c.suit]}`).join(' / ') ?? null;
-}
-
-export interface OpeningStatusInput {
-  opened: boolean;
-  /** Natural VIERGE score of the prepared pose. */
-  naturalScore: number;
-  total: number;
-  /** VIERGE threshold of the round (71 / 91 / 101 / 111). */
-  vierge: number;
-  /** Required TOTAL threshold (last successful opening + 1). */
-  suite: number;
-  openingThreshold?: number;
-  hasCombos: boolean;
-}
-
-/**
- * Status line of the opening HUD.
- *
- * Only POSITIVE information is shown. There is deliberately no "il manque N
- * points" sentence: the counters (VIERGE / SUITE / TOTAL) are already in the
- * info bar, and a shortfall line computed from a freshly prepared pose was
- * noisy and sometimes misleading (e.g. "Naturel 0 — il manque 91"). An empty
- * string means "nothing to add".
- *
- * The comparison is always made against the VIERGE, never against the SUITE:
- * with VIERGE 71 and SUITE 82, 78 natural points open normally.
- */
-export function openingStatusText(input: OpeningStatusInput): string {
-  if (input.opened) {
-    return `Ouverture validée — naturel ${input.naturalScore} / VIERGE ${input.openingThreshold ?? input.vierge}`;
-  }
-  if (!input.hasCombos) {
-    return `Points naturels nécessaires : VIERGE ${input.vierge}`;
-  }
-  if (input.naturalScore >= input.vierge && input.total >= input.suite) {
-    return `Naturel ${input.naturalScore} ≥ VIERGE ${input.vierge} : défaussez pour ouvrir`;
-  }
-  // Not enough points yet: no negative sentence, the counters speak for themselves.
-  return '';
 }
 
 export default function GameScreen({ config, playerNames, onBack, initialState, initialView, onPersist, hotseat = false, paused = false, players }: Props) {
@@ -140,8 +94,8 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const [pendingJoker,setPendingJoker]=useState<{cardId:string;comboId:string}|null>(null);
   const [showScores, setShowScores] = useState(false);
   const [message, setMessage] = useState('');
-  // 1.8.1: always A→K; the moved cards keep their place.
-  const [layout, setLayout] = useState<HandLayout>(() => ({ order: initialView?.manualOrder ?? [], pinned: initialView?.pinned ?? [] }));
+  // 1.8.2: the player's own order; the sort button sorts it once.
+  const [order, setOrder] = useState<string[]>(initialView?.manualOrder ?? []);
   const [discardHover, setDiscardHover] = useState(false);
   const [comboHover, setComboHover] = useState<string | null>(null);
   const [comboHoverValid, setComboHoverValid] = useState(false);
@@ -183,14 +137,14 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   useEffect(()=>{
     if(!gameState||!onPersist)return;
     // Persist the effective locks, never the released ones.
-    const persist=()=>onPersist({version:1,state:gameState,view:{sortMode:'rank',manualOrder:layout.order,pinned:layout.pinned,lockedSets:activeLockedSets,selectedCards}});
+    const persist=()=>onPersist({version:1,state:gameState,view:{sortMode:'manual',manualOrder:order,lockedSets:activeLockedSets,selectedCards}});
     persist();
     window.addEventListener('pagehide',persist);
     return ()=>window.removeEventListener('pagehide',persist);
-  },[gameState,layout,activeLockedSets,selectedCards,onPersist]);
+  },[gameState,order,activeLockedSets,selectedCards,onPersist]);
   const orderedHand = useMemo(
-    () => arrangeHand(humanCards, layout),
-    [humanCards, layout]
+    () => orderHand(humanCards, order),
+    [humanCards, order]
   );
   // ── AUTO-DETECT GROUPS among adjacent cards ──
   const handGroups = useMemo(() => detectHandGroupsWithJokers(orderedHand), [orderedHand]);
@@ -230,14 +184,16 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     setLockedSets(prev => prev.filter(s => !s.includes(cardId)));
     actions.clearSelection();
   }, [actions]);
-  // The A→K button re-sorts everything, the moved cards too.
-  const handleSortChange = useCallback(() => { setLayout(EMPTY_LAYOUT); }, []);
+  const applyOrder = useCallback((ids: string[]) => {
+    actions.reorderHand(ids);
+    setOrder(ids);
+  }, [actions]);
+  // One tap sorts once: locked combinations first, the hand is manual afterwards.
+  const handleSort = useCallback(() => applyOrder(sortHand(orderedHand, activeLockedSets).map(c => c.id)), [applyOrder, orderedHand, activeLockedSets]);
   // ── Reorder: move a whole block (group or single card) ──
   const handleReorder = useCallback((blockIds: string[], toIndex: number) => {
-    const next = moveInLayout(orderedHand.map(c => c.id), layout, blockIds, toIndex);
-    actions.reorderHand(next.order);
-    setLayout(next);
-  }, [orderedHand, layout, actions]);
+    applyOrder(moveBlock(orderedHand.map(c => c.id), blockIds, toIndex));
+  }, [orderedHand, applyOrder]);
   // ── Select a whole group ──
   // A LOCKED combination is a frozen block: selecting one must not wipe the
   // others, so several locked combinations can be selected together (and played
@@ -416,22 +372,6 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     : calculateVierge(humanCombos);
   // Natural points and total have independent thresholds.
   const returnableCarreIds = availableActions?.returnableCarreIds ?? [];
-  // 1.4.1: the help texts of the moment go to the ⓘ panel, not the action bar.
-  const myPlayTurn = isMyTurn && phase === 'playing';
-  const infoHints = situationHints({
-    chopMustOpen: myPlayTurn && chopMustOpen,
-    chopCardPending: myPlayTurn && !!gameState.turnState?.mandatoryChopCardId && !hasPlayedMandatoryChopCard(gameState),
-    chopObligatoire: isMyTurn && phase === 'must_draw' && !!config.chopObligatoire && !!availableActions?.canChop,
-    // 1.7.0 multiplayer: never tell whether an opening is sufficient (the others report it).
-    openingStatus: myPlayTurn && hp.status !== 'opened' && humanCombos.length > 0 && !config.lenientOpening
-      ? (openingRequirements(gameState, hp.id).waived
-          ? 'Équipier ouvert : ouverture sans seuil.'
-          : openingStatusText({ opened: false, naturalScore, vierge: viergeThreshold, suite: gameState.suite, total: liveTotal, hasCombos: true }) || null)
-      : null,
-    invalidSelection: myPlayTurn && selCards.length >= 3 && !detectedType && !multiPlacements,
-    canReport: !isMyTurn && canReport,
-  });
-
   const currentDiscardPile:GameCard[] = publicView.discardPile.map((c,i)=>c??{id:`hidden-discard-${i}`,rank:'A',suit:'spades',pack:1,isJoker:false});
 
   const renderCombo = (combo: Combination, interactive: boolean, tiny = false, showBaseButton = false) => {
@@ -541,7 +481,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
 
   return (
     <div data-game-root data-player-count={config.playerCount} className={`game-layout h-full flex flex-col bg-slate-900 relative ${config.playerCount<=4?'table-large':''}`}>
-      <GameSideColumn onMenu={onBack} players={players} onStats={() => setShowScores(true)} suite={gameState.suite} info={<GameInfo situation={infoHints} />} />
+      <GameSideColumn onMenu={onBack} players={players} onStats={() => setShowScores(true)} suite={gameState.suite} info={<GameInfo config={config} />} />
       <StockEffects round={gameState.roundNumber} dealerId={dealer.id} starterId={publicView.firstPlayerId} viewerId={hp.id} players={publicView.players} draw={drawVisualEvent(gameState,hp.id)} pristine={gameState.actionHistory.length===0} animateInitialDeal={animatedDealRound!==gameState.roundNumber} onDealing={active=>{setDealing(active);if(active)setAnimatedDealRound(gameState.roundNumber);}}/>
       <DiscardEffects event={publicView.lastDiscard}/>
 
@@ -739,7 +679,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onSelectGroup={isMyTurn ? handleSelectGroup : () => {}}
             onAddToLockedSet={isMyTurn ? extendLockedSet : undefined}
             disabled={dealing || !isMyTurn || phase === 'must_draw'}
-            sortMode="rank" onSortChange={handleSortChange} onReorder={handleReorder}
+            onSort={handleSort} onReorder={handleReorder}
             onCardDragStart={canAct ? onCardDragStart : undefined}
             onCardDragEnd={canAct ? onCardDragEnd : undefined}
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />

@@ -130,18 +130,8 @@ check('NORD-OUEST sits in the north-west cell', areaOf('Zone de Yacine') === 'no
 check('OUEST sits in the west cell', areaOf('Zone de Fatima') === 'west', String(areaOf('Zone de Fatima')));
 check('SUD (local) sits in the south cell', areaOf('Zone de Vous') === 'south' || areaOf('Zone de pose de Vous') === 'south', String(areaOf('Zone de pose de Vous')));
 
-// ── 2a. Opening HUD: the VIERGE decides, never the SUITE ──────────────────
-const { buildGridAreas, sortCards, openingStatusText } = await import('../../components/GameScreen');
-const status78 = openingStatusText({ opened: false, naturalScore: 78, total: 105, vierge: 71, suite: 82, hasCombos: true });
-check('78 naturals with VIERGE 71 / SUITE 82 does not claim missing points',
-  !/il manque/.test(status78), status78);
-check('The valid status mentions the VIERGE, not the SUITE',
-  /VIERGE 71/.test(status78) && !/SUITE/.test(status78), status78);
-const status78Suite100 = openingStatusText({ opened: false, naturalScore: 78, total: 105, vierge: 71, suite: 100, hasCombos: true });
-check('78 naturals with SUITE 100 are not refused either', !/il manque/.test(status78Suite100), status78Suite100);
-const status70 = openingStatusText({ opened: false, naturalScore: 70, total: 90, vierge: 71, suite: 82, hasCombos: true });
-check('70 naturals are not announced as a valid opening', !/défaussez pour ouvrir/.test(status70), status70);
-check('The shortfall sentence ("il manque …") is gone', !/il manque/.test(status70) && !/Naturel/.test(status70), status70);
+const { buildGridAreas } = await import('../../components/GameScreen');
+const { sortByRank } = await import('../ui/hand-layout');
 
 // ── 2b. Grid areas for every table size ───────────────────────────────────
 const { resolveJokerPlacement } = await import('../../game/core/validation');
@@ -165,9 +155,8 @@ const trailing = [makeCard('8', 'hearts', 'ui-8h'), makeCard('7', 'hearts', 'ui-
 const trailingPlacement = resolveJokerPlacement(trailing, 'tierce');
 check('8-7-Joker resolves the Joker as 6♥ (the slot it occupies)',
   trailingPlacement?.represents.rank === '6', JSON.stringify(trailingPlacement));
-const sortedHand = sortCards(
+const sortedHand = sortByRank(
   [makeJoker('ui-joker-1'), makeCard('7', 'hearts', 'ui-7h'), makeCard('8', 'hearts', 'ui-8h')],
-  'rank',
 );
 check('Value sort places Joker at the left of the hand', sortedHand[0].isJoker === true,
   sortedHand.map(c => c.id).join(','));
@@ -385,10 +374,6 @@ await click(findByText('button','Récupérer le Joker'),'recover eight Joker');
 check('Exact eight recovery produces four natural cards',document.querySelectorAll('[data-combo-id="test-run"] .card').length===4&&!document.querySelector('[data-combo-id="test-run"] .joker-card'));
 check('Recovered eight Joker remains a Joker in the hand',!!document.querySelector('[data-ci] .joker-card'));
 check('Natural four eights enable reserve action',!!findByText('button','Rentrer le carré dans la base'));
-const shortTotal=openingStatusText({opened:false,naturalScore:80,total:80,vierge:71,suite:82,hasCombos:true});
-check('No shortfall sentence is shown when the opening is not reached yet',shortTotal==='',shortTotal);
-const validOpening=openingStatusText({opened:false,naturalScore:80,total:80,vierge:71,suite:71,hasCombos:true});
-check('A reached opening is announced positively',/défaussez pour ouvrir/.test(validOpening)&&!/il manque/.test(validOpening),validOpening);
 
 
 // Presentation sorting must never mutate engine state or Joker metadata.
@@ -428,7 +413,7 @@ const {detectHandGroups} = await import('../core/hand-groups');
 const lockCards=[makeCard('6','clubs','lock6'),makeCard('7','clubs','lock7'),makeCard('8','clubs','lock8')];
 const group=detectHandGroups(lockCards);
 let unlocked=false;
-const handProps={cards:lockCards,selectedCards:[],groups:group,sortMode:'manual' as const,onSortChange:()=>{},onSelectCard:()=>{},onSelectGroup:()=>{},onReorder:()=>{}};
+const handProps={cards:lockCards,selectedCards:[],groups:group,onSort:()=>{},onSelectCard:()=>{},onSelectGroup:()=>{},onReorder:()=>{}};
 await act(async()=>root.render(React.createElement(PlayerHand,handProps)));
 const bandBefore=document.querySelector('[data-card-group-band]')?.getAttribute('style');
 await act(async()=>root.render(React.createElement(PlayerHand,{...handProps,lockedSetForCard:()=>lockCards.map(c=>c.id),onUnlockSet:()=>{unlocked=true;}})));
@@ -534,7 +519,7 @@ check('Tap replaces rather than adds fifth card',document.querySelectorAll('[dat
 check('Opponent Joker returns to local hand',!!document.querySelector('[data-ci] .joker-card'));
 
 
-const suitOrderTest=sortCards([makeCard('Q','hearts','sort-qh'),makeCard('J','spades','sort-js'),makeCard('J','hearts','sort-jh1'),makeCard('J','hearts','sort-jh2'),makeJoker('sort-joker')],'rank');
+const suitOrderTest=sortByRank([makeCard('Q','hearts','sort-qh'),makeCard('J','spades','sort-js'),makeCard('J','hearts','sort-jh1'),makeCard('J','hearts','sort-jh2'),makeJoker('sort-joker')]);
 check('Value sort starts after Q♥ with hearts and alternates the two J♥ (1.8.1)',suitOrderTest.map(c=>c.id).join()==='sort-joker,sort-qh,sort-jh1,sort-js,sort-jh2');
 const {default:SettingsScreen}=await import('../../components/SettingsScreen');
 let savedConfig: typeof DEFAULT_CONFIG | null=null;

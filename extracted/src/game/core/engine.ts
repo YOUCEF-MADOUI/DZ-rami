@@ -1,5 +1,5 @@
-import { enforceMode, initialSuite, viergeThreshold, RAMI_DIRECT_REFUSAL } from './variants';
-import { normalizeVariantConfig, isTeamMode, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf } from './team-rules';
+import { chopMalus, enforceMode, initialSuite, viergeThreshold, RAMI_DIRECT_REFUSAL } from './variants';
+import { normalizeVariantConfig, isTeamMode, isChopMalus, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
 // =====================================================
@@ -430,9 +430,7 @@ function chopCardImpl(state: GameState): GameState {
   );
 
   const prevPlayerIndex = getPreviousSeatIndex(state, state.currentPlayerIndex);
-  const malus = currentPlayer.status === 'not_opened'
-    ? state.config.malusChopOuverture
-    : (state.config.malusChopJoueurOuvertActif ? state.config.malusChopJoueurOuvert : 0);
+  const malus = chopMalus(state.config, currentPlayer.status !== 'not_opened');
   const chopFaultId = malus > 0
     ? `chop:${state.roundNumber}:${currentPlayer.id}:${card.id}:${state.actionHistory.length}`
     : undefined;
@@ -1553,8 +1551,8 @@ export function calculateRoundScores(
       }
     }
 
-    // Fault/malus lines are additive and remain visible even for the winner.
-    for (const fault of faults.filter(item => item.playerId === player.id)) {
+    // Faults are additive, even for the winner; 1.8.2: the winner of RS / RJ has no CHOP malus.
+    for (const fault of faults.filter(item => item.playerId === player.id && !(player.id === winnerId && isChopMalus(item)))) {
       if (fault.penalty !== 0) items.push({ label: fault.description, points: fault.penalty });
     }
     scoreBreakdown[player.id] = items;

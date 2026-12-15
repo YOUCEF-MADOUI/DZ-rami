@@ -1,17 +1,7 @@
-// 1.8.1: the hand is always sorted A→K; the cards the player moved (a card or
-// a locked combination) keep the place he gave them, the others stay sorted.
-import { moveBlock } from '../core/hand-groups';
+// 1.8.2: the hand stays as the player arranges it; the sort button sorts it once.
 import { RANK_ORDER, type Card, type GameCard } from '../core/types';
 
 const SUIT_ORDER: Record<Card['suit'], number> = { spades: 0, hearts: 1, diamonds: 2, clubs: 3 };
-
-export interface HandLayout {
-  /** The hand order right after the last move. */
-  order: string[];
-  /** Cards the player moved: they keep their place. */
-  pinned: string[];
-}
-export const EMPTY_LAYOUT: HandLayout = { order: [], pinned: [] };
 
 /**
  * Jokers first, then A down to 2. Inside one value the suits alternate, so the
@@ -39,29 +29,25 @@ export function sortByRank(cards: GameCard[]): GameCard[] {
   return result;
 }
 
-/** The hand to show: moved cards at their place, the others sorted A→K around them. */
-export function arrangeHand(hand: GameCard[], layout: HandLayout): GameCard[] {
-  const present = new Set(hand.map(card => card.id));
-  const pinned = new Set(layout.pinned.filter(id => present.has(id)));
-  const previous = layout.order.filter(id => present.has(id));
-  const free = sortByRank(hand.filter(card => !pinned.has(card.id)));
+/** The hand to show: the player's own order; cards he never placed (drawn, chopped) at the end. */
+export function orderHand(hand: GameCard[], order: string[]): GameCard[] {
   const byId = new Map(hand.map(card => [card.id, card]));
-  const slots: (GameCard | undefined)[] = new Array(hand.length);
-  const pinnedInOrder = previous.filter(id => pinned.has(id));
-  for (const id of pinnedInOrder) {
-    let index = Math.min(previous.indexOf(id), hand.length - 1);
-    while (slots[index] && index < hand.length - 1) index++;
-    while (slots[index]) index--;
-    slots[index] = byId.get(id);
-  }
-  let next = 0;
-  for (let i = 0; i < slots.length; i++) if (!slots[i]) slots[i] = free[next++];
-  return slots as GameCard[];
+  const placed = order.filter(id => byId.has(id));
+  const known = new Set(placed);
+  return [...placed.map(id => byId.get(id)!), ...hand.filter(card => !known.has(card.id))];
 }
 
-/** A card or a block is moved: it is pinned where it lands. */
-export function moveInLayout(currentIds: string[], layout: HandLayout, block: string[], toIndex: number): HandLayout {
-  const order = moveBlock(currentIds, block, toIndex);
-  const present = new Set(currentIds);
-  return { order, pinned: [...new Set([...layout.pinned.filter(id => present.has(id)), ...block])] };
+/**
+ * One tap on the sort button: the locked combinations first, untouched and in
+ * the order they have in the hand, then the free Jokers, then A down to 2.
+ */
+export function sortHand(cards: GameCard[], locks: string[][]): GameCard[] {
+  const position = new Map(cards.map((card, index) => [card.id, index]));
+  const first = (ids: string[]) => Math.min(...ids.map(id => position.get(id) ?? Infinity));
+  const locked = [...locks].sort((a, b) => first(a) - first(b)).flat();
+  const frozen = new Set(locked);
+  return [
+    ...cards.filter(card => frozen.has(card.id)).sort((a, b) => locked.indexOf(a.id) - locked.indexOf(b.id)),
+    ...sortByRank(cards.filter(card => !frozen.has(card.id))),
+  ];
 }

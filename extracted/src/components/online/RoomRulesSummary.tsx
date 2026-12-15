@@ -1,6 +1,6 @@
 /** The rules of a table, in short (lobby and invitation dialog). */
 import type { GameConfig } from "@/game/core/types";
-import { MODE_LABEL } from "@/game/core/variants";
+import { chopMalus, MODE_LABEL } from "@/game/core/variants";
 
 export default function RoomRulesSummary({ config }: { config: GameConfig }) {
   return (
@@ -40,7 +40,7 @@ export default function RoomRulesSummary({ config }: { config: GameConfig }) {
             : "le compléteur"}
         </li>
         <li>
-          Malus CHOP ouverture : {config.malusChopOuverture} ·
+          Malus CHOP ouverture : {chopMalus(config, false) || "désactivé"} ·
           joueur ouvert :{" "}
           {config.malusChopJoueurOuvertActif
             ? config.malusChopJoueurOuvert

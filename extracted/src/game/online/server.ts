@@ -126,6 +126,7 @@ const RULE_RANGES: [keyof GameConfig, number, number][] = [
 ];
 const RULE_TOGGLES: (keyof GameConfig)[] = [
   "chopObligatoire",
+  "malusChopOuvertureActif",
   "malusChopJoueurOuvertActif",
   "chopSeulementOuverture",
   "chopCarteObligatoireAJouer",

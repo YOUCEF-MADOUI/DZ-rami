@@ -16,6 +16,7 @@ export const MODE_LABEL: Record<GameMode, string> = {
 const SERRE: Partial<GameConfig> = {
   chopObligatoire: false,
   malusChopOuverture: 50,
+  malusChopOuvertureActif: true,
   malusChopJoueurOuvertActif: false,
   chopSeulementOuverture: true,
   chopCarteObligatoireAJouer: true,
@@ -29,6 +30,7 @@ export const MODE_PRESETS: Record<GameMode, Partial<GameConfig>> = {
   blanc: {
     chopObligatoire: false,
     malusChopOuverture: 0,
+    malusChopOuvertureActif: false,
     malusChopJoueurOuvertActif: false,
     chopSeulementOuverture: false,
     chopCarteObligatoireAJouer: false,
@@ -63,6 +65,12 @@ export function updateRule<K extends keyof GameConfig>(config: GameConfig, key: 
   const preset = config.mode ? MODE_PRESETS[config.mode] : undefined;
   if (preset && key in preset && preset[key] !== value) delete next.mode;
   return next;
+}
+
+/** 1.8.2: the malus a CHOP gives to the previous player, by the state of the one who chops. */
+export function chopMalus(config: GameConfig, opened: boolean): number {
+  if (opened) return config.malusChopJoueurOuvertActif ? config.malusChopJoueurOuvert : 0;
+  return config.malusChopOuvertureActif === false ? 0 : config.malusChopOuverture;
 }
 
 /** Natural points an opening needs (VIERGE). */

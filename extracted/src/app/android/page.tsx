@@ -48,7 +48,7 @@ export default function AndroidDownloadPage() {
               (un appui sur « Installer »). Si tu as une version plus ancienne, installe la 1.3.0 une dernière fois à la main.
             </li>
             <li>Le multijoueur en ligne marche en Wi-Fi comme en 4G.</li>
-            <li>Parle avec tes amis pendant les parties en ligne : touche 🎤 en haut pour ouvrir ou couper ton micro.</li>
+            <li>Parle avec tes amis pendant les parties en ligne : touche 🎤📷 pour activer ou couper ton son et ta caméra.</li>
             <li>Le bon bouton s’affiche toujours au même endroit (Piocher, Annuler CHOP, Défausser), et ⓘ donne les infos et astuces.</li>
             <li>
               Pour mettre à jour, télécharge simplement la nouvelle version et installe-la par-dessus : tes réglages

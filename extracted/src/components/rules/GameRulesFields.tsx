@@ -1,6 +1,6 @@
 "use client";
 import { GameConfig, INITIAL_THRESHOLDS } from "@/game/core/types";
-import { updateRule } from "@/game/core/variants";
+import { chopMalus, updateRule } from "@/game/core/variants";
 import ModePicker from "./ModePicker";
 
 type NumericConfigField = {
@@ -218,6 +218,17 @@ export default function GameRulesFields({
   const updateToggle: ToggleSettingProps["onUpdate"] = (field, value) =>
     update(field, value);
   const chopLocked = reasonFor("chopObligatoire");
+  // 1.8.2: on / off; a table saved with 0 points shows as off, and switching on gives 50 back.
+  const openingMalusOn = chopMalus(config, false) > 0;
+  const toggleOpeningMalus: ToggleSettingProps["onUpdate"] = (field, value) => {
+    if (!value || config.malusChopOuverture > 0) return updateToggle(field, value);
+    if (chopLocked) return;
+    if (onConfig) onConfig(updateRule(updateRule(config, "malusChopOuverture", 50), "malusChopOuvertureActif", true));
+    else {
+      onChange("malusChopOuverture", 50);
+      onChange("malusChopOuvertureActif", true);
+    }
+  };
   return (
     <div className="space-y-6">
       {onConfig && <ModePicker config={config} onChange={onConfig} readOnly={readOnly} />}
@@ -243,15 +254,24 @@ export default function GameRulesFields({
             Quand une carte peut être chopée, le moteur bloque la pioche normale
             jusqu&apos;au CHOP ou à son annulation.
           </p>
-          <NumberSetting
+          <ToggleSetting
             label="Malus CHOP ouverture"
-            value={config.malusChopOuverture}
-            field="malusChopOuverture"
-            min={0}
-            max={200}
+            value={openingMalusOn}
+            field="malusChopOuvertureActif"
             reason={chopLocked}
-            onUpdate={updateNumber}
+            onUpdate={toggleOpeningMalus}
           />
+          {openingMalusOn && (
+            <NumberSetting
+              label="↳ Valeur du malus d’ouverture"
+              value={config.malusChopOuverture}
+              field="malusChopOuverture"
+              min={5}
+              max={200}
+              reason={chopLocked}
+              onUpdate={updateNumber}
+            />
+          )}
           <ToggleSetting
             label="Malus CHOP joueur ouvert"
             value={config.malusChopJoueurOuvertActif}

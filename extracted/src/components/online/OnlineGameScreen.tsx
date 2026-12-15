@@ -8,12 +8,10 @@ import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
 import GameSideColumn from "../GameSideColumn";
 import GameInfo from "../GameInfo";
-import { situationHints } from "@/game/ui/hints";
 import { primaryAction } from "@/game/ui/primary-action";
 import TableZoom, { TableZoomToggle } from "../TableZoom";
 import VoiceControls, { PlayerVoiceToggle } from "../VoiceControls";
-import VoiceMicToggle from "../VoiceMicToggle";
-import CameraToggle from "../CameraToggle";
+import MediaButton from "../MediaButton";
 import VideoStrip from "../VideoStrip";
 import { useVoice } from "@/game/voice/useVoice";
 import { voicePeerIds } from "@/game/voice/peers";
@@ -28,7 +26,7 @@ import {
   type JokerPlacement,
   SUIT_SYMBOLS,
 } from "@/game/core/types";
-import { detectHandGroupsWithJokers, MIN_LOCK_SIZE } from "@/game/core/hand-groups";
+import { detectHandGroupsWithJokers, MIN_LOCK_SIZE, moveBlock } from "@/game/core/hand-groups";
 import {
   detectCombinationType,
   resolveJokerPlacement,
@@ -44,10 +42,10 @@ import {
   playerColor,
 } from "../presentation/table-order";
 import { isTeamMode, teamOf, TEAM_NAMES } from "@/game/core/team-rules";
-import { arrangeHand, moveInLayout } from "@/game/ui/hand-layout";
+import { orderHand, sortHand } from "@/game/ui/hand-layout";
 import { canLockSelection } from "@/game/ui/lock-selection";
 import { planSelectionPlacement } from "@/game/core/selection-groups";
-import PlayerHand, { type SortMode } from "../PlayerHand";
+import PlayerHand from "../PlayerHand";
 import CardView from "../CardView";
 import OpponentHand from "../OpponentHand";
 import DiscardSpread from "../DiscardSpread";
@@ -69,18 +67,13 @@ interface Props {
   onBack: () => void;
   onLeave: () => void;
   onClaimHost: () => void;
-  /** Connection details shown in the ⓘ panel (1.4.1). */
-  statusDetails?: string[];
   /** 1.8.1: the 👥 players button beside Menu. */
   players?: ReactNode;
 }
 interface HandView {
-  /** Hand order after the last move (1.8.1: always A→K around the moved cards). */
+  /** 1.8.2: the player's own order; the sort button sorts it once. */
   order: string[];
   locks: string[][];
-  /** 1.8.1: cards the player moved, kept at their place. */
-  pinned?: string[];
-  mode: SortMode;
 }
 export default function OnlineGameScreen({
   room,
@@ -89,7 +82,6 @@ export default function OnlineGameScreen({
   onBack,
   onLeave,
   onClaimHost,
-  statusDetails = [],
   players,
 }: Props) {
   const spectator = room.viewerRole === "spectator";
@@ -123,21 +115,17 @@ export default function OnlineGameScreen({
       if (
         saved &&
         Array.isArray(saved.order) &&
-        Array.isArray(saved.locks) &&
-        ["rank", "suit", "manual"].includes(saved.mode)
+        Array.isArray(saved.locks)
       )
         // A restored lock must still hold a real combination.
         return {
-          ...saved,
-          mode: "rank",
-          // Before 1.8.1 a manual order pinned nothing: the hand is sorted again.
-          pinned: Array.isArray(saved.pinned) ? saved.pinned : [],
+          order: saved.order,
           locks: (saved.locks as string[][]).filter(
             (ids) => Array.isArray(ids) && ids.length >= MIN_LOCK_SIZE,
           ),
         };
     } catch {}
-    return { order: [], locks: [], pinned: [], mode: "rank" };
+    return { order: [], locks: [] };
   });
   const [selected, setSelected] = useState<string[]>([]),
     [scores, setScores] = useState(false),
@@ -156,7 +144,7 @@ export default function OnlineGameScreen({
     } catch {}
   }, [storageKey, view]);
   const byId = new Map(game.localHand.map((c) => [c.id, c]));
-  const cards = arrangeHand(game.localHand, { order: view.order, pinned: view.pinned ?? [] });
+  const cards = orderHand(game.localHand, view.order);
   const selection = cards.filter((c) => selected.includes(c.id)),
     selectedIds = selection.map((c) => c.id);
   // A lock always holds a real combination (three cards or more).
@@ -195,18 +183,6 @@ export default function OnlineGameScreen({
     selectionPlacements && selectionPlacements.length > 1
       ? selectionPlacements
       : null;
-  // 1.4.1: the help texts of the moment go to the ⓘ panel, not the action bar.
-  const myPlayTurn = mine && game.turnPhase === "playing";
-  const infoHints = situationHints({
-    chopMustOpen: myPlayTurn && !!game.chopMustOpen,
-    chopCardPending: myPlayTurn && !!game.chopPending,
-    chopObligatoire:
-      mine && game.turnPhase === "must_draw" && !!game.config.chopObligatoire && !!actions?.canChop,
-    openingStatus: null,
-    invalidSelection:
-      myPlayTurn && !game.myDraft.length && selection.length >= 3 && !detectedType && !multiPlacements,
-    canReport: !spectator && !mine && (game.phase === "playing" || game.phase === "round_end"),
-  });
   const placeAll = async () => {
     if (!multiPlacements || !canPlay) return;
     for (const placement of multiPlacements) {
@@ -396,12 +372,11 @@ export default function OnlineGameScreen({
         players={players}
         onStats={() => setScores(true)}
         suite={game.suite}
-        info={<GameInfo situation={infoHints} details={statusDetails} />}
+        info={<GameInfo config={game.config} />}
         extra={
           !spectator && (
             <>
-              {voice && <VoiceMicToggle mesh={voice} />}
-              {voice && <CameraToggle mesh={voice} />}
+              {voice && <MediaButton mesh={voice} />}
               <button className="side-btn rounded-lg bg-slate-800/95 px-2 py-1.5 text-xs font-bold text-slate-300" onClick={onLeave} aria-label="Quitter la table">
                 🚪 <span className="side-label">Quitter</span>
               </button>
@@ -834,8 +809,7 @@ export default function OnlineGameScreen({
             cards={cards}
             selectedCards={selectedIds}
             groups={detectHandGroupsWithJokers(cards)}
-            sortMode={view.mode}
-            onSortChange={() => setView((v) => ({ ...v, mode: "rank", order: [], pinned: [] }))}
+            onSort={() => setView((v) => ({ ...v, order: sortHand(cards, locks).map((c) => c.id) }))}
             onSelectCard={(id) =>
               setSelected((s) =>
                 s.includes(id) ? s.filter((i) => i !== id) : [...s, id],
@@ -895,12 +869,7 @@ export default function OnlineGameScreen({
             onReorder={(block, to) =>
               setView((v) => ({
                 ...v,
-                ...moveInLayout(
-                  cards.map((c) => c.id),
-                  { order: v.order, pinned: v.pinned ?? [] },
-                  block,
-                  to,
-                ),
+                order: moveBlock(cards.map((c) => c.id), block, to),
               }))
             }
             onTouchDrop={(cardId, x, y) => {

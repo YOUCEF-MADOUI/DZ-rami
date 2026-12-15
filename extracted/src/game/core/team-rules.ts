@@ -1,5 +1,5 @@
 import { isCardPlayableOnTable, canRecoverJoker, getJokerRepresentation, validateCombination } from './validation';
-import { GameCard, Combination, GameConfig, GameState, Player, RoundEndType, RoundResult, ScoreBreakdownItem } from './types';
+import { GameCard, Combination, Fault, GameConfig, GameState, Player, RoundEndType, RoundResult, ScoreBreakdownItem } from './types';
 export type TeamId = 'team-1' | 'team-2';
 export const TEAM_IDS: TeamId[] = ['team-1','team-2'];
 export const TEAM_NAMES: Record<TeamId,string> = {'team-1':'Équipe 1 · Sud + Nord','team-2':'Équipe 2 · Est + Ouest'};
@@ -27,6 +27,8 @@ export function discardFaultTable(state: GameState, playerId: string, table: Com
   const team=teamOfPlayer(state,playerId);
   return table.filter(c=>c.ownerId===playerId||state.players.some(p=>p.id===c.ownerId&&teamOf(p)===team&&p.status==='opened'));
 }
+/** The malus a CHOP gave to the previous player (chopCardImpl), not a reported fault. */
+export function isChopMalus(fault: Fault): boolean { return !!fault.id?.startsWith('chop:'); }
 export function calculateTeamScores(state: GameState,winnerId: string|null,endType:RoundEndType):RoundResult {
   const winnerTeam=winnerId?teamOfPlayer(state,winnerId):undefined;
   const scores:Record<string,number>={};const scoreBreakdown:Record<string,ScoreBreakdownItem[]>={};
@@ -48,7 +50,7 @@ export function calculateTeamScores(state: GameState,winnerId: string|null,endTy
         for(const p of players)items.push({label:p.name,points:p.status==='not_opened'?state.config.rsNonOpenedPenalty:p.hand.length*state.config.rsScorePerCard});
       }
     }
-    if(endType!=='null_round')for(const fault of state.faults.filter(f=>players.some(p=>p.id===f.playerId)))items.push({label:fault.description,points:fault.penalty});
+    if(endType!=='null_round')for(const fault of state.faults.filter(f=>players.some(p=>p.id===f.playerId)&&!(team===winnerTeam&&isChopMalus(f))))items.push({label:fault.description,points:fault.penalty});
     scores[team]=items.reduce((sum,item)=>sum+item.points,0);scoreBreakdown[team]=items;
   }
   return {winnerId,endType,scores,scoreBreakdown,teamScoreVersion:2,faults:endType==='null_round'?[]:[...state.faults]};

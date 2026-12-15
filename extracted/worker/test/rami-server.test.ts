@@ -31,11 +31,11 @@ class Client {
       for (const w of this.waiters.splice(0)) w();
     });
   }
-  static async open(origin = "https://rami.example.com", token?: string) {
+  static async open(origin = "https://rami.example.com", token?: string, identity?: string) {
     const res = await SELF.fetch("https://rami.example.com/ws", { headers: { Upgrade: "websocket", Origin: origin } });
     expect(res.status).toBe(101);
     const client = new Client(res.webSocket!);
-    client.ws.send(JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, token }));
+    client.ws.send(JSON.stringify({ t: "hello", v: PROTOCOL_VERSION, token, identity }));
     await client.until((m) => m.t === "welcome");
     return client;
   }
@@ -136,6 +136,34 @@ describe("worker", () => {
     expect(body.players.month).toBe(2);
     expect(body.players.online).toBeGreaterThanOrEqual(1);
     expect(Object.values(body.players.countries.today).reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it("/api/stats/players lists pseudo, country and platform, with the password only (1.8.2)", async () => {
+    const identity = "c".repeat(64);
+    const phone = await Client.open("https://localhost", undefined, identity);
+    await phone.req({ command: "setPseudo", pseudo: "Magnum", tag: "1234" });
+    await Client.open("https://rami.example.com", undefined, identity);
+    const ask = (password?: string) =>
+      SELF.fetch("https://rami.example.com/api/stats/players", { headers: password ? { Authorization: `Bearer ${encodeURIComponent(password)}` } : {} });
+    expect((await ask()).status).toBe(401);
+    expect((await ask("mauvais")).status).toBe(401);
+    const res = await ask("mot-de-passe-de-test");
+    expect(res.status).toBe(200);
+    const { players } = (await res.json()) as { players: { name: string; platforms: string[]; online: boolean }[] };
+    expect(players.find((p) => p.name === "Magnum#1234")).toMatchObject({ platforms: ["android", "web"], online: true });
+    // The public numbers never carry a name.
+    expect(await (await SELF.fetch("https://rami.example.com/api/stats")).text()).not.toContain("Magnum");
+    await ask("x1");
+    await ask("x2");
+    expect((await ask("mot-de-passe-de-test")).status).toBe(429);
+  });
+
+  it("/api/stats gives ad days older than 90 days (1.8.2)", async () => {
+    await runInDurableObject(env.RAMI.get(env.RAMI.idFromName("main")), (_, state) => {
+      state.storage.kv.put("ads:2025-01-02", { web: { banner: 9, interstitial: 1, devices: 0, adblock: 0 } });
+    });
+    const body = (await (await SELF.fetch("https://rami.example.com/api/stats")).json()) as { days: { date: string }[] };
+    expect(body.days.at(-1)).toMatchObject({ date: "2025-01-02", web: { banner: 9 } });
   });
 
   it("/api/turn refuses a session that is not seated at a started table", async () => {

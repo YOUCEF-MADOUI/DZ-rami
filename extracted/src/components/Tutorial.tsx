@@ -21,8 +21,8 @@ const CARDS: { icon: string; title: string; body: string[] }[] = [
   },
   {
     icon: 'ⓘ',
-    title: 'Besoin d’aide en partie ?',
-    body: ['Touche le bouton ⓘ pendant la partie : il donne les infos du moment et des astuces.'],
+    title: 'Les règles de ta table',
+    body: ['Touche le bouton ⓘ pendant la partie : il affiche les règles de la table.'],
   },
 ];
 

@@ -6,7 +6,6 @@ import { GameCard, SUIT_SYMBOLS } from '@/game/core/types';
 import { DetectedGroup, getDragBlock, GROUP_COLORS, lockedSetExtensions, moveBlock } from '@/game/core/hand-groups';
 import { handLayout, insertionFromOffsets } from './presentation/hand-layout';
 import CardView from './CardView';
-export type SortMode = 'manual' | 'suit' | 'rank';
 interface Props {
   cards: GameCard[]; selectedCards: string[]; groups: DetectedGroup[];
   lockedSetForCard?: (cardId: string) => string[] | null;
@@ -16,7 +15,7 @@ interface Props {
   onSelectGroup: (cardIds: string[], locked?: boolean) => void;
   /** Merge an adjacent card into a locked combination (the little arrow). */
   onAddToLockedSet?: (cardId: string, setIds: string[]) => void;
-  disabled?: boolean; sortMode: SortMode; onSortChange: (mode: SortMode) => void;
+  disabled?: boolean; /** 1.8.2: sorts the hand once (it stays manual afterwards). */ onSort: () => void;
   onReorder: (blockIds: string[], toIndex: number) => void;
   onCardDragStart?: (cardId: string) => void; onCardDragEnd?: () => void;
   onTouchDrop?: (cardId: string, clientX: number, clientY: number) => boolean;
@@ -27,7 +26,7 @@ interface Gesture {
   width:number; height:number; active:boolean; inHand:boolean; marginLeft:number;
 }
 export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,onUnlockSet,onLockGroup,
-  onSelectCard,onSelectGroup,onAddToLockedSet,disabled,sortMode,onSortChange,onReorder,onCardDragStart,onCardDragEnd,onTouchDrop}:Props) {
+  onSelectCard,onSelectGroup,onAddToLockedSet,disabled,onSort,onReorder,onCardDragStart,onCardDragEnd,onTouchDrop}:Props) {
   const containerRef=useRef<HTMLDivElement>(null);
   const gesture=useRef<Gesture|null>(null);
   const suppressClick=useRef(false);
@@ -115,15 +114,13 @@ export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,
   };
   return <div className="hand-layout flex flex-col">
     <div className="hand-sortbar flex gap-1 px-2 py-1 bg-slate-900/30 border-b border-slate-700/50 items-center overflow-x-auto">
-      <span className="text-[10px] text-slate-500 mr-1">TRIER:</span>
-      {/* 1.8.1: A→K is always on; a tap re-sorts the cards that were moved too. */}
-      <button data-sort-rank title="Tout retrier de A à K (même les cartes déplacées)" onClick={()=>onSortChange('rank')} className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-amber-500 text-white">🃏 A→K Valeur</button>
+      <button data-sort-rank title="Trier une fois : combinaisons verrouillées, Jokers, puis de A à 2" onClick={onSort} className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-slate-700 text-slate-100 active:bg-amber-500">🃏 Trier</button>
       {groups.length>0&&<span className="text-[10px] text-green-400 ml-auto whitespace-nowrap">{groups.length} combinaison{groups.length>1?'s':''} détectée{groups.length>1?'s':''}</span>}
     </div>
-    {/* Landscape phones: one button cycles the sort (the bar above is hidden there). */}
-    <button type="button" className="hand-sort-cycle" aria-label="Tout retrier de A à K"
-      onClick={()=>onSortChange('rank')}>
-      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">A→K</span>
+    {/* Landscape phones: one sort button (the bar above is hidden there). */}
+    <button type="button" className="hand-sort-cycle" aria-label="Trier la main"
+      onClick={onSort}>
+      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">Trier</span>
     </button>
     <div ref={containerRef} className="hand-fan relative"
       onPointerDownCapture={()=>{if(!gesture.current)suppressClick.current=false;}}

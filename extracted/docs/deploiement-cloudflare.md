@@ -83,6 +83,19 @@ Ouvre ensuite `https://rami.ton-domaine.com` dans deux navigateurs (ou un
 navigateur et une fenêtre privée) → **Multijoueur** : l'en-tête doit afficher
 « Connecté en temps réel ». Crée une table d'un côté, rejoins-la de l'autre.
 
+### Liste des joueurs inscrits (1.8.2)
+
+`/stats` affiche aussi le pseudo, le pays et la plateforme (APK ou web) de
+chaque joueur, derrière un mot de passe de 12 caractères au moins. Dans
+`worker/`, tape-le toi-même :
+
+```bash
+npx wrangler secret put STATS_PASSWORD
+```
+
+Sans ce secret, la liste reste fermée. `/api/stats/players` doit rester dans
+`run_worker_first`. Cinq essais par minute et par adresse au maximum.
+
 ## 5. Brancher l'app Android sur ce serveur
 
 ```bash

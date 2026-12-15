@@ -3,10 +3,10 @@ import { OnlineService } from "../../src/game/online/server";
 import { OnlineHub, type HubSocket } from "../../src/game/online/hub";
 import { DoPersistence } from "./do-persistence";
 import { AdBuffer, addDays, utcDay, type AdDay, type AdLedger } from "../../src/game/online/ad-ledger";
-import { isDevice, playerStats, recordOnline, recordVisit } from "../../src/game/stats/visits";
+import { isDevice, playerStats, recordOnline, recordVisit, type VisitPlatform } from "../../src/game/stats/visits";
 import { addGameCounts, gameStats, mergeCounts, type GameCounts } from "../../src/game/stats/game-ledger";
 import { SocialService } from "../../src/game/online/social";
-import { randomHex } from "../../src/game/online/platform";
+import { randomHex, sha256Hex } from "../../src/game/online/platform";
 import { createPushSender, vapidFromEnv } from "../../src/game/online/push/sender";
 import type { Env } from "./index";
 
@@ -16,11 +16,16 @@ const TURN_PER_MINUTE = 5;
 const HELLO_PER_MINUTE = 10;
 /** /api/stats reads per address per minute (the page loads it once). */
 const STATS_PER_MINUTE = 20;
+/** 1.8.2: password tries for the player list, per address per minute, and the shortest password accepted. */
+const PASSWORD_TRIES_PER_MINUTE = 5;
+const MIN_STATS_PASSWORD = 12;
 
 interface Attachment {
   token?: string;
   lastSerial?: number;
   ip?: string;
+  country?: string;
+  platform?: VisitPlatform;
 }
 
 /**
@@ -122,16 +127,40 @@ export class RamiServer extends DurableObject<Env> {
     }
   }
 
-  /** Last 90 days of the ad counter, newest first (buffered counts included). */
-  private async stats(): Promise<Response> {
-    const days: ({ date: string } & AdDay)[] = [];
-    for (let i = 0; i < 90; i++) {
-      const date = utcDay(Date.now() - i * 86_400_000);
-      const stored = this.ctx.storage.kv.get(`ads:${date}`) as AdDay | undefined;
-      const pending = this.adBuffer.pending(date);
-      const day = stored && pending ? addDays(stored, pending) : stored ?? pending;
-      if (day) days.push({ date, ...day });
+  /** 1.8.2: pseudo, country and platform of every player, only with the owner's password. */
+  private registered(request: Request): Response {
+    const headers = { "Cache-Control": "no-store" };
+    const refuse = (status: number, error: string) => Response.json({ error }, { status, headers });
+    try {
+      this.service.rate(`stats-password:${request.headers.get("CF-Connecting-IP") ?? "?"}`, PASSWORD_TRIES_PER_MINUTE);
+    } catch {
+      return refuse(429, "Trop d'essais. Réessaie dans une minute.");
     }
+    const expected = this.env.STATS_PASSWORD ?? "";
+    if (expected.length < MIN_STATS_PASSWORD) return refuse(503, "Le mot de passe de cette liste n'est pas encore défini sur le serveur.");
+    const header = request.headers.get("Authorization") ?? "";
+    let given = "";
+    try {
+      // Percent-encoded by the page: a header only carries ASCII.
+      given = header.startsWith("Bearer ") ? decodeURIComponent(header.slice(7)) : "";
+    } catch {
+      // Malformed: refused below.
+    }
+    // Hashes are compared, so the time taken says nothing about the password.
+    if (sha256Hex(given) !== sha256Hex(expected)) return refuse(401, "Mot de passe incorrect.");
+    return Response.json({ players: this.hub.registered() }, { headers });
+  }
+
+  /** The whole ad counter, newest day first (buffered counts included). */
+  private async stats(): Promise<Response> {
+    const byDate = new Map<string, AdDay>();
+    for (const [key, value] of this.ctx.storage.kv.list<AdDay>({ prefix: "ads:" })) byDate.set(key.slice(4), value);
+    // The buffer only holds recent counts: today, or yesterday around midnight.
+    for (const date of [utcDay(Date.now()), utcDay(Date.now() - 86_400_000)]) {
+      const pending = this.adBuffer.pending(date);
+      if (pending) byDate.set(date, addDays(byDate.get(date) ?? {}, pending));
+    }
+    const days = [...byDate].map(([date, day]) => ({ date, ...day })).sort((a, b) => b.date.localeCompare(a.date));
     const players = playerStats(this.ctx.storage.kv, Date.now(), this.hub.online());
     const games = gameStats(this.ctx.storage.kv, Date.now(), this.gamesPending);
     const downloads = await this.githubDownloads();
@@ -242,6 +271,12 @@ export class RamiServer extends DurableObject<Env> {
       get ip() {
         return read().ip;
       },
+      get country() {
+        return read().country;
+      },
+      get platform() {
+        return read().platform;
+      },
     };
     this.wrappers.set(ws, wrapper);
     return wrapper;
@@ -256,12 +291,20 @@ export class RamiServer extends DurableObject<Env> {
       }
       return await this.stats();
     }
+    if (new URL(request.url).pathname === "/api/stats/players") return this.registered(request);
     if (new URL(request.url).pathname === "/api/turn") return this.turn(request);
     if (new URL(request.url).pathname === "/api/hello") return this.hello(request);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     // Address of the client, for the per-address new-session limit.
-    pair[1].serializeAttachment({ ip: request.headers.get("CF-Connecting-IP") ?? undefined });
+    // 1.8.2: country and platform (the app's WebView runs at localhost), for the owner's player list.
+    const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
+    const origin = request.headers.get("Origin") ?? "";
+    pair[1].serializeAttachment({
+      ip: request.headers.get("CF-Connecting-IP") ?? undefined,
+      country: typeof country === "string" ? country : undefined,
+      platform: origin === "https://localhost" || origin === "capacitor://localhost" ? "android" : "web",
+    } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 

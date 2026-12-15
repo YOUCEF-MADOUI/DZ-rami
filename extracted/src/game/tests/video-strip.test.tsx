@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import CameraToggle from '@/components/CameraToggle';
+import MediaButton from '@/components/MediaButton';
 import VideoStrip from '@/components/VideoStrip';
 
 let root: Root | null = null;
@@ -19,26 +19,29 @@ function mount(el: React.ReactElement) {
   act(() => root!.render(el));
 }
 const cam = () => host!.querySelector('[data-camera]') as HTMLButtonElement;
+const openMenu = () => act(() => (host!.querySelector('[data-media]') as HTMLButtonElement).click());
 const tap = () => act(async () => { cam().click(); await Promise.resolve(); await Promise.resolve(); });
 
-describe('CameraToggle', () => {
-  it('off by default; one tap turns it on (🔴📷), another turns it off', async () => {
+describe('MediaButton: caméra', () => {
+  it('off by default; one tap turns it on, another turns it off', async () => {
     const camera = vi.fn(async () => 'ok' as const);
-    mount(<CameraToggle mesh={{ camera }} />);
-    expect(cam().textContent).toBe('📷');
+    mount(<MediaButton mesh={{ talk: vi.fn(), camera }} />);
+    openMenu();
+    expect(cam().textContent).toBe('📷Activer la caméra');
     expect(cam().getAttribute('aria-pressed')).toBe('false');
     await tap();
     expect(camera).toHaveBeenLastCalledWith(true);
-    expect(cam().textContent).toBe('🔴📷');
+    expect(cam().textContent).toBe('📷Couper la caméra');
     expect(cam().getAttribute('aria-pressed')).toBe('true');
     await tap();
     expect(camera).toHaveBeenLastCalledWith(false);
-    expect(cam().textContent).toBe('📷');
+    expect(cam().textContent).toBe('📷Activer la caméra');
   });
 
   it('turns off in the background and when leaving the table', async () => {
     const camera = vi.fn(async () => 'ok' as const);
-    mount(<CameraToggle mesh={{ camera }} />);
+    mount(<MediaButton mesh={{ talk: vi.fn(), camera }} />);
+    openMenu();
     await tap();
     const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
@@ -62,18 +65,20 @@ describe('CameraToggle', () => {
       } else if (opened) live = false;
       return 'ok' as const;
     });
-    mount(<CameraToggle mesh={{ camera }} />);
+    mount(<MediaButton mesh={{ talk: vi.fn(), camera }} />);
+    openMenu();
     await tap();
     await tap(); // off before the camera opened
     await act(async () => { resolve(); await new Promise(r => setTimeout(r, 0)); });
     expect(live).toBe(false);
-    expect(cam().textContent).toBe('📷');
+    expect(cam().textContent).toBe('📷Activer la caméra');
   });
 
   it('a refused camera shows 📷🚫 and how to allow it', async () => {
-    mount(<CameraToggle mesh={{ camera: async () => 'denied' as const }} />);
+    mount(<MediaButton mesh={{ talk: vi.fn(), camera: async () => 'denied' as const }} />);
+    openMenu();
     await tap();
-    expect(cam().textContent).toBe('📷🚫');
+    expect(cam().textContent).toContain('📷🚫');
     expect(host!.textContent).toContain('caméra');
   });
 });

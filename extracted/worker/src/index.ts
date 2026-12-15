@@ -17,6 +17,8 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   /** 1.7.0 FCM (APK notifications): Firebase service account JSON (secret). */
   FCM_SERVICE_ACCOUNT?: string;
+  /** 1.8.2: password of the player list on /stats (secret, 12 characters or more). */
+  STATS_PASSWORD?: string;
 }
 
 /** Origins allowed to open the WebSocket. */
@@ -73,7 +75,7 @@ export default {
         });
       return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     }
-    if (url.pathname === "/api/stats") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
+    if (url.pathname === "/api/stats" || url.pathname === "/api/stats/players") return env.RAMI.get(env.RAMI.idFromName("main")).fetch(request);
     if (url.pathname === "/api/hello") {
       // Sent by the app (https://localhost) and the site: JSON body, so a preflight.
       if (request.method === "OPTIONS")

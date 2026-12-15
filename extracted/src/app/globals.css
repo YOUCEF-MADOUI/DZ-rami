@@ -703,7 +703,7 @@ body {
 .table-zoom .public-meld-table { padding:4px; gap:12px; }
 .table-zoom .meld-fan:not(.meld-fan-zoom) { --card-small-width:clamp(64px,8vw,92px); --card-small-height:clamp(92px,11.5vw,132px); }
 
-/* ── 1.4.1: ⓘ info button and panel ──────────────────────────────────────── */
+/* ── 1.4.1: side column panels (ⓘ rules, 🎤📷 menu) ──────────────────────────────────────── */
 .info-panel {
   /* Fixed to the viewport so it never runs off a short landscape screen. */
   position:fixed; right:8px; top:56px; z-index:60;
@@ -712,9 +712,6 @@ body {
   background:#0f172a; color:#e2e8f0; font-size:12px; line-height:1.35; text-align:left;
   box-shadow:0 10px 30px rgba(0,0,0,.5);
 }
-@keyframes info-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(56,189,248,.7); } 50% { box-shadow:0 0 0 6px rgba(56,189,248,0); } }
-.info-pulse { animation:info-pulse 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .info-pulse { animation:none; outline:2px solid #38bdf8; } }
 @media (orientation: landscape) and (max-height: 500px) { .info-panel { top:8px; right:96px; max-height:calc(100dvh - 16px); } }
 
 /* ── 1.4.1: compact online status during a game ──────────────────────────── */
@@ -727,7 +724,7 @@ body {
 .discard-dock[data-zoom-hidden] { display:none !important; }
 
 /* ── 1.4.1: layout on every screen size ──────────────────────────────────── */
-.game-info [data-game-info], .voice-mic [data-voice-mic] { min-width:38px; font-size:16px; line-height:1; }
+.game-info [data-game-info], .media-button [data-media] { min-width:38px; font-size:16px; line-height:1; }
 /* The sort bar wraps instead of scrolling ("4 combinaisons détectées" stays visible). */
 .hand-sortbar { flex-wrap:wrap; overflow-x:visible !important; row-gap:2px; }
 /* Narrow portrait phones: Menu and Quitter show only their icon. */
@@ -784,6 +781,8 @@ body {
   .game-layout > .game-side > [data-side-menu] { grid-column:1 / -1; }
   .game-layout > .game-side .side-btn { min-height:30px; padding-inline:2px; }
   .game-layout > .game-side .side-label { display:none; }
+  /* 1.8.2: two icons in half a column, without widening it. */
+  .game-layout > .game-side .media-button [data-media] { min-width:0; font-size:12px; letter-spacing:-1px; }
   .game-layout > .game-side [data-side-menu] .side-label { display:inline; }
   .game-layout > .game-side [data-side-suite] { padding-inline:2px; font-size:10px; display:flex; flex-direction:column; justify-content:center; line-height:1.1; }
   /* Camera strip beside the banners instead of above them (one short row). */

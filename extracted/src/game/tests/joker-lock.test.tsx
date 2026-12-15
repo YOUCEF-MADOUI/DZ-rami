@@ -59,7 +59,7 @@ describe('joker lock proposal (1.7.0)', () => {
     root = createRoot(host);
     act(() => root!.render(
       <PlayerHand cards={hand} selectedCards={[]} groups={detectHandGroupsWithJokers(hand)} onLockGroup={onLockGroup}
-        onSelectCard={() => {}} onSelectGroup={() => {}} sortMode="manual" onSortChange={() => {}} onReorder={() => {}} />,
+        onSelectCard={() => {}} onSelectGroup={() => {}} onSort={() => {}} onReorder={() => {}} />,
     ));
     const lock = host.querySelector('[data-hand-group="Kd|joker-1|Jd"] .hand-lock-control') as HTMLButtonElement | null;
     expect(lock).not.toBeNull();

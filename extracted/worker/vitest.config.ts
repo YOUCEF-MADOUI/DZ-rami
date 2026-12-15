@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
-      miniflare: { bindings: { PUBLIC_HOST: "rami.example.com", DEV_ORIGINS: "" } },
+      miniflare: { bindings: { PUBLIC_HOST: "rami.example.com", DEV_ORIGINS: "", STATS_PASSWORD: "mot-de-passe-de-test" } },
     }),
   ],
 });

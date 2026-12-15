@@ -8,6 +8,8 @@ import { OnlineError } from "./errors";
 import { sha256Hex } from "./platform";
 import type { ChatMessage, PresenceState, SocialEventKind, SocialView } from "./social-types";
 import { ChatStore } from "./chat";
+import { countryCode, type VisitPlatform } from "../stats/visits";
+import type { RegisteredPlayer } from "../stats/registered";
 import type { GameConfig } from "../core/types";
 
 export interface ProfileKv {
@@ -63,6 +65,9 @@ export interface Profile {
   acceptsInvites: boolean;
   push: { web: WebSubscription[]; fcm: string[] };
   lastSeen: number;
+  /** 1.8.2: last known country and the platforms used (owner's list on /stats, never sent to players). */
+  country?: string;
+  platforms?: VisitPlatform[];
   /** Friend requests sent today (UTC day `sentDay`). */
   sentDay?: string;
   sentCount?: number;
@@ -372,12 +377,34 @@ export class SocialService {
     this.write(me);
   }
 
-  /** Remembers the day of the last visit (one write per day at most). */
-  seen(identity: string | undefined) {
+  /**
+   * Remembers the day of the last visit and, since 1.8.2, the country and the
+   * platform. Writes only when one of them changes (free-plan quota).
+   */
+  seen(identity: string | undefined, from: { country?: string; platform?: VisitPlatform } = {}) {
     const me = this.profileOf(identity);
-    if (!me || utcDay(me.lastSeen) === utcDay(this.now())) return;
+    if (!me) return;
+    const country = countryCode(from.country);
+    const moved = country !== "XX" && country !== me.country;
+    const added = !!from.platform && !me.platforms?.includes(from.platform);
+    if (!moved && !added && utcDay(me.lastSeen) === utcDay(this.now())) return;
+    if (moved) me.country = country;
+    if (added) me.platforms = [...(me.platforms ?? []), from.platform!].sort();
     me.lastSeen = this.now();
     this.write(me);
+  }
+
+  /** 1.8.2: every player, connected ones then the most recent first (owner's list on /stats). */
+  registered(online: ReadonlySet<string>): RegisteredPlayer[] {
+    return [...this.profiles.values()]
+      .sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || b.lastSeen - a.lastSeen)
+      .map((p) => ({
+        name: `${p.pseudo}#${p.tag}`,
+        country: p.country ?? "XX",
+        platforms: p.platforms ?? [],
+        lastSeen: p.lastSeen,
+        online: online.has(p.id),
+      }));
   }
 
   private befriend(a: Profile, b: Profile) {

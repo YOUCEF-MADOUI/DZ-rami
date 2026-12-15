@@ -1,4 +1,5 @@
 import { isDiscardPlayable, isTeamMode, teamOfPlayer } from '../core/team-rules';
+import { chopMalus } from '../core/variants';
 import { findHardPlan, futurePotential } from './hard-planner';
 // =====================================================
 // AI PLAYER - Decision Engine for Computer Players
@@ -92,9 +93,7 @@ function shouldChop(state: GameState, player: Player): boolean {
   ) return false;
 
   const helpfulness = evaluateCardForHand(chopCardValue, player.hand, state);
-  const malusRisk = player.status === 'not_opened'
-    ? state.config.malusChopOuverture
-    : (state.config.malusChopJoueurOuvertActif ? state.config.malusChopJoueurOuvert : 0);
+  const malusRisk = chopMalus(state.config, player.status !== 'not_opened');
   const difficulty = state.config.aiDifficulty ?? 'normal';
   const usefulnessThreshold = difficulty === 'easy' ? 65 : difficulty === 'hard' ? 30 : 50;
   const lowMalusThreshold = difficulty === 'easy' ? 0 : 10;

@@ -314,6 +314,8 @@ export interface GameConfig {
   playerCount: 2 | 3 | 4 | 5;
   chopObligatoire: boolean;
   malusChopOuverture: number;       // Default: +50
+  /** 1.8.2: false = no malus when a player who has not opened chops; absent = on. */
+  malusChopOuvertureActif?: boolean;
   malusChopJoueurOuvert: number;    // Default: +10
   malusChopJoueurOuvertActif: boolean; // If false, no malus when an already-opened player chops
   chopSeulementOuverture: boolean;  // If true, a non-opened player who chops MUST open this turn (or cancel)
@@ -349,6 +351,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   playerCount: 4,
   chopObligatoire: false,
   malusChopOuverture: 50,
+  malusChopOuvertureActif: true,
   malusChopJoueurOuvert: 10,
   malusChopJoueurOuvertActif: true,
   chopSeulementOuverture: false,

@@ -48,6 +48,22 @@ describe('mode picker', () => {
     expect(h.querySelectorAll('[data-mode][aria-pressed="true"]')).toHaveLength(0);
   });
 
+  it('1.8.2: « Malus CHOP ouverture » has a switch that hides and gives back its value', () => {
+    const h = mount(<SettingsScreen config={DEFAULT_CONFIG} onSave={() => {}} onBack={() => {}} />);
+    const toggle = () => setting(h, 'malusChopOuvertureActif').querySelector('[role="switch"]')!;
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    click(toggle());
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(setting(h, 'malusChopOuverture')).toBeNull();
+    click(toggle());
+    expect(setting(h, 'malusChopOuverture').textContent).toContain('50');
+    // Rami blanc: 0 points; switching it on starts at 50.
+    click(h.querySelector('[data-mode="blanc"]'));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    click(toggle());
+    expect(setting(h, 'malusChopOuverture').textContent).toContain('50');
+  });
+
   it('VIERGE follows the player count until a number is chosen', () => {
     const h = mount(<SettingsScreen config={{ ...DEFAULT_CONFIG, playerCount: 3 }} onSave={() => {}} onBack={() => {}} />);
     const vierge = setting(h, 'viergeOuverture');

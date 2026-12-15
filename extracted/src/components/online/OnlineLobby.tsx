@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import OnlineStatus, { onlineStatusDetails } from "./OnlineStatus";
+import OnlineStatus from "./OnlineStatus";
 import WifiNotice from "../WifiNotice";
 import SeatList from "./SeatList";
 import type { GameConfig } from "@/game/core/types";
@@ -12,7 +12,7 @@ import {
   OnlineRequestError,
 } from "@/game/online/client";
 import GameRulesFields from "../rules/GameRulesFields";
-import { MODE_LABEL, applyMode } from "@/game/core/variants";
+import { MODE_LABEL, applyMode, chopMalus } from "@/game/core/variants";
 import OnlineGameScreen from "./OnlineGameScreen";
 import RoomRulesSummary from "./RoomRulesSummary";
 import InviteList from "./InviteList";
@@ -231,10 +231,9 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
   if (room?.game)
     return (
       <div className="h-full flex flex-col">
-        {/* Connection: one "● En ligne" line while all is well (details in ⓘ). */}
+        {/* Connection: one "● En ligne" line while all is well. */}
         <OnlineStatus inGame {...statusProps} />
         <OnlineGameScreen
-          statusDetails={onlineStatusDetails({ connected, transport: transport ?? undefined, connectionDetail: connectionDetail ?? "" })}
           room={room}
           disabled={disabled}
           send={send}
@@ -711,7 +710,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                     {tableConfig.playerCount} joueurs · CHOP obligatoire{" "}
                     {tableConfig.chopObligatoire ? "oui" : "non"} · tierce
                     obligatoire {tableConfig.tierceObligatoire ? "oui" : "non"}{" "}
-                    · malus CHOP {tableConfig.malusChopOuverture}/{" "}
+                    · malus CHOP {chopMalus(tableConfig, false) || "off"}/{" "}
                     {tableConfig.malusChopJoueurOuvertActif
                       ? tableConfig.malusChopJoueurOuvert
                       : "off"}{" "}

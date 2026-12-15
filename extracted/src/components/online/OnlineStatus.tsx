@@ -20,15 +20,6 @@ export interface OnlineStatusProps {
 
 const TRANSPORT_OK = 'Session vérifiée (connexion sécurisée en temps réel)';
 
-/** The connection lines, for the ⓘ panel while the compact line is shown. */
-export function onlineStatusDetails(p: Pick<OnlineStatusProps, 'connected' | 'transport' | 'connectionDetail'>): string[] {
-  return [
-    p.connected ? '● Connecté' : 'Connexion au serveur…',
-    p.transport === 'websocket' ? TRANSPORT_OK : 'Aucune session vérifiée',
-    p.connectionDetail,
-  ].filter(Boolean);
-}
-
 /** Online connection banner, shared by the lobby and the game screen. */
 export default function OnlineStatus(p: OnlineStatusProps) {
   const marker = (

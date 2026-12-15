@@ -6,8 +6,8 @@ type MeshControls = Pick<VoiceMesh, 'muteOthers' | 'othersMuted'>;
 
 /**
  * Online voice, beside the magnifier: 🔊/🔇 mutes the other players on this
- * device, plus the "Voix indisponible avec …" notices. The 🎤 toggle lives in
- * the top bar (VoiceMicToggle, 1.4.1).
+ * device, plus the "Voix indisponible avec …" notices. The microphone and
+ * the camera are in the side column (MediaButton, 1.8.2).
  */
 export default function VoiceControls({ mesh, unavailable }: { mesh: MeshControls; unavailable: string[] }) {
   const [muted, setMuted] = useState(() => mesh.othersMuted());

@@ -20,6 +20,47 @@ function daysAgo(date: string, today: string): number {
   return Math.round((Date.parse(today) - Date.parse(date)) / DAY_MS);
 }
 
+/** 1.8.2: calendar periods of the estimate filter (UTC days, like the counter). */
+export type Period = 'today' | 'week' | 'month' | 'year' | 'all';
+export const PERIODS: [Period, string][] = [
+  ['today', 'Aujourd’hui'],
+  ['week', 'Cette semaine'],
+  ['month', 'Ce mois-ci'],
+  ['year', 'Cette année'],
+  ['all', 'Depuis la création'],
+];
+
+/** First day of the period; the week starts on Sunday, as in Algeria. */
+export function periodStart(period: Period, today: string): string {
+  if (period === 'all') return '';
+  if (period === 'year') return `${today.slice(0, 4)}-01-01`;
+  if (period === 'month') return `${today.slice(0, 7)}-01`;
+  if (period === 'today') return today;
+  const time = Date.parse(today);
+  return new Date(time - new Date(time).getUTCDay() * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Ads, revenue and ad-blocker share of the days of a period. */
+export function periodTotals(days: AdDayRow[], ecpm: Ecpm, period: Period, today: string) {
+  const start = periodStart(period, today);
+  const rows = days.filter(row => row.date >= start && row.date <= today);
+  let banner = 0,
+    interstitial = 0,
+    devices = 0,
+    adblock = 0,
+    revenue = 0;
+  for (const row of rows) {
+    revenue += revenueOf(row, ecpm);
+    for (const p of PLATFORMS) {
+      banner += row[p]?.banner ?? 0;
+      interstitial += row[p]?.interstitial ?? 0;
+      devices += row[p]?.devices ?? 0;
+      adblock += row[p]?.adblock ?? 0;
+    }
+  }
+  return { rows, banner, interstitial, revenue, adblockShare: devices > 0 ? adblock / devices : null };
+}
+
 export function revenueOf(row: AdDayRow, ecpm: Ecpm): number {
   let total = 0;
   for (const p of PLATFORMS) {

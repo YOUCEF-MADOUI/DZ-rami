@@ -5,6 +5,7 @@
  */
 import { OnlineError } from "./errors";
 import { parseAdReport, type AdLedger } from "./ad-ledger";
+import type { VisitPlatform } from "../stats/visits";
 import { parseGameCounts, type GameCounts } from "../stats/game-ledger";
 import { TOKEN_PATTERN } from "./protocol";
 import type { OnlineService } from "./server";
@@ -29,6 +30,9 @@ export interface HubSocket {
   lastSerial?: number;
   /** Client address (CF-Connecting-IP), for per-address limits. */
   ip?: string;
+  /** 1.8.2: ISO country (Cloudflare) and app or site (from the Origin), for the owner's player list. */
+  country?: string;
+  platform?: VisitPlatform;
 }
 
 const MAX_SOCKETS_PER_TOKEN = 4;
@@ -153,7 +157,7 @@ export class OnlineHub {
   }
 
   /** 1.7.0 social commands: answered with the caller's social view in `data`. */
-  private socialCommand(token: string, body: Record<string, unknown>, ip?: string): unknown {
+  private socialCommand(token: string, body: Record<string, unknown>, from: HubSocket): unknown {
     const social = this.options.social;
     if (!social) throw new OnlineError("Fonction indisponible.", 503);
     const command = body.command as string;
@@ -168,7 +172,7 @@ export class OnlineHub {
     let extra: Record<string, unknown> = {};
     switch (command) {
       case "setPseudo":
-        social.claimPseudo(identity, body.pseudo, ip ?? `session:${token}`, body.tag);
+        social.claimPseudo(identity, body.pseudo, from.ip ?? `session:${token}`, body.tag);
         break;
       case "setAvatar":
         social.setAvatar(identity, body.index);
@@ -238,7 +242,7 @@ export class OnlineHub {
         social.unregisterPush(identity, body.kind, body.kind === "web" ? body.endpoint : body.token);
         break;
     }
-    social.seen(identity);
+    social.seen(identity, from);
     this.deliver(events, presentSockets);
     return { ...social.view(identity, presence, states.keys()), ...extra };
   }
@@ -282,6 +286,11 @@ export class OnlineHub {
     if (this.service.serial !== before) this.broadcast();
   }
 
+  /** 1.8.2: every registered player, for the owner (the caller checks the password). */
+  registered() {
+    return this.options.social?.registered(new Set(this.presence().sockets.keys())) ?? [];
+  }
+
   private hello(socket: HubSocket, input: Record<string, unknown>) {
     if (input.v !== PROTOCOL_VERSION)
       return this.fatal(socket, "update_required", "Mets à jour l'application.", CLOSE_UPDATE_REQUIRED);
@@ -304,6 +313,7 @@ export class OnlineHub {
       socket.token = session.token;
       socket.lastSerial = snapshot.serial;
       this.send(socket, { t: "welcome", token: session.token, snapshot });
+      this.options.social?.seen(this.service.identityOf(session.token), socket);
       this.options.onOnline?.(this.online());
     } catch (error) {
       // Rate limit or full server: the client shows "Serveur saturé".
@@ -322,7 +332,7 @@ export class OnlineHub {
         if (ACTIVITIES.includes(body.activity as Activity)) this.activity.set(token, body.activity as Activity);
         reply = { snapshot: this.service.snapshot(token), message: "" };
       } else if (typeof body.command === "string" && SOCIAL_COMMANDS.has(body.command)) {
-        const data = this.socialCommand(token, body, socket.ip);
+        const data = this.socialCommand(token, body, socket);
         socket.lastSerial = this.service.serial;
         this.send(socket, { t: "res", id, ok: true, snapshot: this.service.snapshot(token), message: "", data });
         return;

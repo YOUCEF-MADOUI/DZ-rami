@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import OnlineStatus, { onlineStatusDetails, type OnlineStatusProps } from '@/components/online/OnlineStatus';
+import OnlineStatus, { type OnlineStatusProps } from '@/components/online/OnlineStatus';
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -61,15 +61,5 @@ describe('OnlineStatus in a game', () => {
     render({ inGame: false });
     expect(host!.textContent).toContain('Session vérifiée');
     expect(host!.textContent).toContain('Connecté en temps réel.');
-  });
-});
-
-describe('onlineStatusDetails', () => {
-  it('lists the connection lines for the ⓘ panel', () => {
-    expect(onlineStatusDetails(base)).toEqual([
-      '● Connecté',
-      'Session vérifiée (connexion sécurisée en temps réel)',
-      'Connecté en temps réel.',
-    ]);
   });
 });
