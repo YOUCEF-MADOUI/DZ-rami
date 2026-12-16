@@ -15,6 +15,7 @@ import {
   RANKS,
   SUITS,
   type GameCard,
+  type FaultType,
   type GameConfig,
   type GameState,
   type JokerPlacement,
@@ -53,6 +54,12 @@ const NOTICE_MS = 600000;
 const IDLE_NOTICE = "Table fermée : aucune action pendant 1 heure.";
 /** 1.5.0: one robot step about every 1.2 s, so humans can follow it. */
 export const BOT_TICK_MS = 1200;
+/** 1.8.3: time the table has to vote on a reported fault. */
+export const FAULT_VOTE_MS = 30000;
+/** 1.8.3: how long the outcome of a vote is sent. */
+const FAULT_RESULT_MS = 20000;
+/** 1.8.3: wait before asking again after a refusal to show a hand. */
+const HAND_RETRY_MS = 30000;
 const DIFFICULTIES: readonly AIDifficulty[] = ["easy", "normal", "hard"];
 /** 1.5.0: choices of the absent-player timer, in minutes (0 = off). */
 const ABSENT_MINUTES = [0, 1, 2, 3, 5];
@@ -85,6 +92,12 @@ function absentReplace(value: unknown): "host" | "vote" {
   if (value === undefined) return "host";
   if (value !== "host" && value !== "vote") fail("Remplacement d’un absent invalide : par l’hôte ou par vote.");
   return value as "host" | "vote";
+}
+/** 1.8.3: who decides a reported fault (default: the game checks). */
+function faultDecision(value: unknown): "game" | "vote" {
+  if (value === undefined) return "game";
+  if (value !== "game" && value !== "vote") fail("Décision des fautes invalide : par le jeu ou par vote.");
+  return value as "game" | "vote";
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -257,6 +270,14 @@ function roundCounts(room: Room, after: GameState): Record<string, number> | nul
   return { [`round:${difficulty}:${winner?.bot ? "bot" : "human"}`]: 1 };
 }
 
+/**
+ * 1.8.3: this session is no longer at `roomId`. A player who left a started game
+ * keeps a reserved seat there while he plays elsewhere: his new table is untouched.
+ */
+function release(store: Store, session: string, roomId: string) {
+  if (store.sessions[session]?.roomId === roomId) delete store.sessions[session].roomId;
+}
+
 export class OnlineService {
   private data: Store = { version: 1, sessions: {}, rooms: {} };
   private readonly bootedAt: number;
@@ -348,14 +369,10 @@ export class OnlineService {
         if (this.idle(room) && room.members.length > 0) {
           const notice = { text: IDLE_NOTICE, at: this.now() };
           for (const s of [...room.members, ...(room.spectators ?? [])])
-            if (next.sessions[s.session]) next.sessions[s.session].notice = notice;
+            if (next.sessions[s.session]?.roomId === room.id) next.sessions[s.session].notice = notice;
         }
         delete next.rooms[room.id];
-        for (const member of room.members)
-          if (next.sessions[member.session])
-            delete next.sessions[member.session].roomId;
-        for (const sp of room.spectators ?? [])
-          if (next.sessions[sp.session]) delete next.sessions[sp.session].roomId;
+        for (const s of [...room.members, ...(room.spectators ?? [])]) release(next, s.session, room.id);
       }
     }
     for (const [key, s] of Object.entries(next.sessions)) {
@@ -550,7 +567,11 @@ export class OnlineService {
       const member = room.members.find((m) => m.session === key);
       const watcher = room.spectators?.find((sp) => sp.session === key);
       const state = room.state;
+      const asked = watcher ? this.handOf(room, watcher) : undefined;
+      /** 1.8.3: the hand a player agreed to show to this spectator. */
+      const shown = !member && asked?.status === "granted" ? asked.playerId : "";
       const viewerId = member ? `player-${member.slot}` : "";
+      const eyes = viewerId || shown;
       const leftSeats = room.members
         .filter((m) => m.left || m.standIn)
         .map((m) => ({ slot: m.slot, name: m.name, ...(m.standIn && !m.left ? { standIn: true } : {}) }));
@@ -561,10 +582,17 @@ export class OnlineService {
         ...this.summary(room),
         viewerRole: member ? "player" : "spectator",
         allowReplacement: room.allowReplacement,
-        spectators: (room.spectators ?? []).map((sp) => ({
-          name: sp.name,
-          connected: this.now() - (this.seen.get(sp.session) ?? 0) < PRESENCE_MS,
-        })),
+        spectators: (room.spectators ?? []).map((sp) => {
+          const hand = this.handOf(room, sp);
+          return {
+            name: sp.name,
+            connected: this.now() - (this.seen.get(sp.session) ?? 0) < PRESENCE_MS,
+            ...(hand?.status === "granted" ? { watching: hand.playerId } : {}),
+          };
+        }),
+        ...this.handViews(room, member, watcher),
+        faultDecision: room.faultDecision ?? "game",
+        ...this.faultVoteView(room, member),
         leftSeats,
         canReplace,
         ...(canReplace ? { canReplaceSlot: leftSeats[0].slot } : {}),
@@ -592,11 +620,11 @@ export class OnlineService {
         ...this.absentDueView(room, member),
         game: state
           ? {
-              ...(member
-                ? projectPlayerView(state, viewerId)
+              ...(eyes
+                ? projectPlayerView(state, eyes)
                 : projectSpectatorView(state)),
-              viewerId,
-              draw: drawVisualEvent(state, viewerId),
+              viewerId: eyes,
+              draw: drawVisualEvent(state, eyes),
               pristine: state.actionHistory.length === 0,
               roundNumber: state.roundNumber,
               suite: state.suite,
@@ -604,7 +632,7 @@ export class OnlineService {
               vierge: state.initialThreshold,
               turnPhase: state.turnState?.phase ?? null,
               myDraft:
-                member && state.turnState?.playerId === viewerId
+                eyes && state.turnState?.playerId === eyes
                   ? clone(state.turnState.temporaryCombinations)
                   : [],
               canUndoOpening:
@@ -656,7 +684,7 @@ export class OnlineService {
    */
   private botTurn(room: Room): { difficulty: AIDifficulty } | null {
     const state = room.state;
-    if (!state || state.phase !== "playing" || !state.turnState) return null;
+    if (!state || state.phase !== "playing" || !state.turnState || room.faultVote) return null;
     const id = state.players[state.currentPlayerIndex]?.id;
     const member = room.members.find((m) => `player-${m.slot}` === id);
     if (!member) return null;
@@ -668,7 +696,7 @@ export class OnlineService {
   /** 1.5.0: when the current human player's time runs out (null: timer off or not a human's turn). */
   private absentDeadline(room: Room): number | null {
     const state = room.state;
-    if (!room.absentMinutes || !state || state.phase !== "playing" || !state.turnState) return null;
+    if (!room.absentMinutes || !state || state.phase !== "playing" || !state.turnState || room.faultVote) return null;
     const id = state.players[state.currentPlayerIndex]?.id;
     const member = room.members.find((m) => `player-${m.slot}` === id);
     // A player who quit counts as absent too: without it his turn would wait forever.
@@ -703,7 +731,7 @@ export class OnlineService {
    */
   private dueMembers(room: Room): Member[] {
     const state = room.state;
-    if (!room.absentMinutes || !state) return [];
+    if (!room.absentMinutes || !state || room.faultVote) return [];
     if (state.phase === "playing") {
       const deadline = this.absentDeadline(room);
       if (deadline === null || deadline > this.now()) return [];
@@ -718,6 +746,7 @@ export class OnlineService {
   /** The next deadline still running (null when none). Due players wait for a command. */
   private pendingDeadline(room: Room): number | null {
     const state = room.state;
+    if (room.faultVote) return room.faultVote.at + FAULT_VOTE_MS;
     if (!room.absentMinutes || !state) return null;
     if (state.phase === "playing") {
       const deadline = this.absentDeadline(room);
@@ -753,6 +782,7 @@ export class OnlineService {
    * unanimous because a non-voter left or went offline.
    */
   private pendingSettle(room: Room): { start: true } | { due: Member } | null {
+    if (room.faultVote) return null;
     if (room.state?.phase === "round_end" && room.members.every(countsReadyNext)) return { start: true };
     for (const due of this.dueMembers(room)) {
       if (this.decidedByHost(room, due)) continue;
@@ -773,7 +803,7 @@ export class OnlineService {
   }
   /** Between rounds: starts the next round once every seat counts as ready. */
   private startIfAllReady(room: Room): string | null {
-    if (room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
+    if (room.faultVote || room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
     const state = engine.startNewRound(room.state);
     assertDeckIntegrity(state);
     room.state = state;
@@ -804,6 +834,87 @@ export class OnlineService {
       }),
     };
   }
+  /** 1.8.3: humans who can still vote: not a robot, not gone, no robot in their seat. */
+  private awaitedVoters(room: Room): Member[] {
+    return room.members.filter((m) => !isBot(m) && !m.left && !m.standIn && !(`player-${m.slot}` in (room.faultVote?.votes ?? {})));
+  }
+  private faultVoteOver(room: Room): boolean {
+    return !!room.faultVote && (this.now() >= room.faultVote.at + FAULT_VOTE_MS || !this.awaitedVoters(room).length);
+  }
+  /**
+   * 1.8.3: opens the vote, or returns null when nobody else can vote (robots,
+   * absent players): the game then checks as usual.
+   */
+  private openFaultVote(room: Room, accuserId: string, accusedId: string, fault: FaultType): string | null {
+    const others = this.awaitedVoters(room).filter(
+      (m) => `player-${m.slot}` !== accuserId && this.now() - this.seenAt(m.session) < PRESENCE_MS,
+    );
+    if (!others.length) return null;
+    // Same refusals as a normal report (too late, turn already reported…).
+    const trial = engine.reportFaultByVote(room.state!, accuserId, accusedId, fault, true);
+    if (trial.state === room.state) return trial.message;
+    room.faultVote = { id: randomHex(6), accuserId, accusedId, fault, at: this.now(), votes: { [accuserId]: true } };
+    delete room.faultResult;
+    return ""; // The vote card opens for everybody: no message over it.
+  }
+  /** Applies the votes received: more yes than no is a fault, a tie is not. */
+  private closeFaultVote(room: Room): string {
+    const vote = room.faultVote!, before = room.state!;
+    delete room.faultVote;
+    const votes = Object.values(vote.votes), yes = votes.filter(Boolean).length, no = votes.length - yes;
+    const result = engine.reportFaultByVote(before, vote.accuserId, vote.accusedId, vote.fault, yes > no);
+    assertDeckIntegrity(result.state);
+    // The table was paused: the clocks start again where they stopped.
+    const paused = Math.min(this.now() - vote.at, FAULT_VOTE_MS);
+    if (room.turnSince !== undefined) room.turnSince += paused;
+    if (room.roundEndSince !== undefined) room.roundEndSince += paused;
+    markRoundEnd(room, before, result.state, this.now());
+    this.countRound(room, before, result.state);
+    room.state = result.state;
+    room.faultResult = { id: vote.id, text: result.message, confirmed: result.valid, yes, no, at: this.now() };
+    this.settle(room);
+    return result.message;
+  }
+  private faultVoteView(room: Room, viewer: Member | undefined): Pick<RoomView, "faultVote" | "faultResult"> {
+    const vote = room.faultVote, result = room.faultResult;
+    if (vote) {
+      const votes = Object.values(vote.votes), yes = votes.filter(Boolean).length;
+      const awaited = this.awaitedVoters(room);
+      const mine = viewer ? vote.votes[`player-${viewer.slot}`] : undefined;
+      return {
+        faultVote: {
+          id: vote.id, accuserId: vote.accuserId, accusedId: vote.accusedId, fault: vote.fault,
+          yes, no: votes.length - yes, voters: votes.length + awaited.length,
+          leftMs: Math.max(0, vote.at + FAULT_VOTE_MS - this.now()),
+          canVote: !!viewer && awaited.includes(viewer),
+          ...(mine !== undefined ? { voted: mine } : {}),
+        },
+      };
+    }
+    if (!result || this.now() - result.at >= FAULT_RESULT_MS) return {};
+    return { faultResult: { id: result.id, text: result.text, confirmed: result.confirmed, yes: result.yes, no: result.no } };
+  }
+  /** 1.8.3: the request of this spectator, while the player who received it still holds the seat. */
+  private handOf(room: Room, sp: Spectator): Spectator["hand"] {
+    const hand = sp.hand;
+    if (!hand) return undefined;
+    if (hand.status === "refused" && this.now() - hand.at >= HAND_RETRY_MS) return undefined;
+    const owner = room.members.find((m) => `player-${m.slot}` === hand.playerId);
+    return owner && !owner.left && owner.session === hand.session ? hand : undefined;
+  }
+  private handViews(room: Room, member: Member | undefined, watcher: Spectator | undefined): Pick<RoomView, "handRequests" | "handViewers" | "handView"> {
+    if (member) {
+      const list = (status: "asked" | "granted") =>
+        (room.spectators ?? []).flatMap((sp) => {
+          const hand = this.handOf(room, sp);
+          return hand?.status === status && hand.session === member.session ? [{ id: hand.id, name: sp.name }] : [];
+        });
+      const asked = list("asked"), granted = list("granted");
+      return { ...(asked.length ? { handRequests: asked } : {}), ...(granted.length ? { handViewers: granted } : {}) };
+    }
+    const hand = watcher && this.handOf(room, watcher);
+    return hand ? { handView: { playerId: hand.playerId, status: hand.status } } : {};
+  }
   private dueKey(room: Room): string {
     return this.dueMembers(room).map((m) => m.slot).join(",");
   }
@@ -829,7 +940,7 @@ export class OnlineService {
     const rooms = Object.values(this.data.rooms);
     if (
       this.nextTick() === null &&
-      !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? "") || this.pendingSettle(r))
+      !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? "") || this.pendingSettle(r) || this.faultVoteOver(r))
     )
       return null;
     withDeckRandom(randomUnit, () => {
@@ -837,6 +948,12 @@ export class OnlineService {
       this.prune(next);
       let changed = Object.keys(next.rooms).length !== Object.keys(this.data.rooms).length;
       for (const room of Object.values(next.rooms)) {
+        if (this.faultVoteOver(room)) {
+          this.closeFaultVote(room);
+          room.revision++;
+          room.updated = this.now();
+          changed = true;
+        }
         if (this.settle(room)) {
           room.revision++;
           room.updated = this.now();
@@ -961,6 +1078,7 @@ export class OnlineService {
           allowReplacement: replacement as boolean,
           absentMinutes: absentMinutes(input.absentMinutes),
           absentReplace: absentReplace(input.absentReplace),
+          faultDecision: faultDecision(input.faultDecision),
           state: null,
           revision: 0,
           updated: this.now(),
@@ -994,7 +1112,7 @@ export class OnlineService {
           mine.session = key;
           mine.left = false;
           mine.leftAt = undefined;
-          if (next.sessions[previous]) delete next.sessions[previous].roomId;
+          release(next, previous, room!.id);
           session.roomId = room!.id;
           message = "Vous avez retrouvé votre place à cette table.";
           if (room!.spectators.some((sp) => sp.session === key))
@@ -1100,7 +1218,7 @@ export class OnlineService {
         );
       const seat = target!;
       // Release the session of the player who left: it no longer holds that seat.
-      if (next.sessions[seat.session]) delete next.sessions[seat.session].roomId;
+      release(next, seat.session, r.id);
       seat.session = key;
       seat.name = me.name;
       seat.left = false;
@@ -1138,11 +1256,7 @@ export class OnlineService {
             409,
             "table_started",
           );
-        for (const m of r.members)
-          if (next.sessions[m.session]) delete next.sessions[m.session].roomId;
-        for (const sp of r.spectators)
-          if (next.sessions[sp.session])
-            delete next.sessions[sp.session].roomId;
+        for (const s of [...r.members, ...r.spectators]) release(next, s.session, r.id);
         delete next.rooms[r.id];
         room = undefined;
         message = "Table supprimée.";
@@ -1151,11 +1265,42 @@ export class OnlineService {
         r.spectators = r.spectators.filter((sp) => sp.session !== key);
         delete session.roomId;
         message = "Vous ne suivez plus cette table.";
+      } else if (cmd === "askHand") {
+        // 1.8.3: one player at a time; asking another one drops the first.
+        if (!watcher) fail("Seul un spectateur peut demander à voir une main.", 403);
+        const owner = r.members.find((m) => `player-${m.slot}` === input.playerId);
+        if (!r.state || !owner || isBot(owner) || owner.left || owner.standIn)
+          fail("Ce joueur ne peut pas montrer sa main.", 409);
+        const last = this.handOf(r, watcher!);
+        if (last?.status === "refused" && last.playerId === input.playerId)
+          fail("Ce joueur a refusé. Réessayez dans 30 secondes.", 429);
+        watcher!.hand = { id: randomHex(6), playerId: `player-${owner!.slot}`, session: owner!.session, status: "asked", at: this.now() };
+        message = `Demande envoyée à ${owner!.name}.`;
+      } else if (cmd === "stopHand" && watcher) {
+        delete watcher.hand;
+        message = "Vous ne regardez plus cette main.";
       } else if (!member) {
         fail(
           "Vous êtes spectateur : cette action est réservée aux joueurs.",
           403,
         );
+      } else if (cmd === "answerHand" || cmd === "stopHand") {
+        const asked = cmd === "answerHand" ? "asked" : "granted";
+        const sp = r.spectators.find((s) => {
+          const hand = this.handOf(r, s);
+          return hand?.id === input.spectatorId && hand?.session === key && hand.status === asked;
+        });
+        if (!sp) fail("Cette demande n’existe plus.", 409);
+        if (cmd === "answerHand" && typeof input.accept !== "boolean") fail("Réponse invalide.");
+        const accepted = cmd === "answerHand" && input.accept === true;
+        sp!.hand = { ...sp!.hand!, status: accepted ? "granted" : "refused", at: this.now() };
+        message = accepted ? `${sp!.name} voit maintenant votre main.` : `${sp!.name} ne voit pas votre main.`;
+      } else if (cmd === "voteFault") {
+        const vote = r.faultVote;
+        if (!vote || vote.id !== input.voteId) fail("Ce vote est terminé.", 409);
+        if (typeof input.yes !== "boolean") fail("Vote invalide.");
+        if (!this.awaitedVoters(r).includes(member)) fail("Vous ne pouvez pas voter.", 403);
+        vote!.votes[`player-${member.slot}`] = input.yes as boolean;
       } else if (cmd === "resume") {
         if (!member.standIn) fail("Vous jouez déjà à votre place.", 409);
         member.standIn = false;
@@ -1171,6 +1316,8 @@ export class OnlineService {
           member.left = true;
           member.leftAt = this.now();
           leaving = true;
+          // 1.8.3: his agreement to show his hand ends with his departure.
+          for (const sp of r.spectators) if (sp.hand?.playerId === `player-${member.slot}`) delete sp.hand;
           this.settle(r);
           delete session.roomId;
           message = r.allowReplacement
@@ -1306,6 +1453,7 @@ export class OnlineService {
         const action = record(input.action),
           type = text(action.type, "Action", 40),
           viewerId = `player-${member.slot}`;
+        if (r.faultVote) fail("Vote en cours sur une faute : la partie est en pause.", 409, "fault_vote");
         // 1.8.1: a carré is returned to the base at any moment by its owner.
         const anyTurn = type === "report" || type === "returnCarre";
         if (
@@ -1418,6 +1566,13 @@ export class OnlineService {
               (f) => f.type === action.fault,
             );
             if (!fault) fail("Faute inconnue.");
+            const voting = r.faultDecision === "vote"
+              ? this.openFaultVote(r, viewerId, text(action.accusedId, "Joueur"), fault!.type)
+              : null;
+            if (voting !== null) {
+              message = voting;
+              break;
+            }
             const result = engine.reportFault(
               state!,
               viewerId,
@@ -1450,6 +1605,7 @@ export class OnlineService {
         r.state = updated;
       } else fail("Commande inconnue.");
     }
+    if (room && this.faultVoteOver(room)) this.closeFaultVote(room);
     if (room) {
       room.revision++;
       room.updated = this.now();

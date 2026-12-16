@@ -2,7 +2,7 @@
  * Shape of the online server's state and how it is persisted. Platform-neutral:
  * the Durable Object, the Node file store and the tests all plug in here.
  */
-import type { AIDifficulty, GameConfig, GameState } from "../core/types";
+import type { AIDifficulty, FaultType, GameConfig, GameState } from "../core/types";
 
 export interface Session {
   name: string;
@@ -37,6 +37,18 @@ export interface Spectator {
   session: string;
   name: string;
   identity?: string;
+  /** 1.8.3: the hand this watcher asked to see. Only the player who holds `session` can grant it. */
+  hand?: { id: string; playerId: string; session: string; status: "asked" | "granted" | "refused"; at: number };
+}
+/** 1.8.3: a reported fault the table is voting on; the game is paused meanwhile. */
+export interface FaultVote {
+  id: string;
+  accuserId: string;
+  accusedId: string;
+  fault: FaultType;
+  at: number;
+  /** player id -> yes / no. */
+  votes: Record<string, boolean>;
 }
 export interface Room {
   id: string;
@@ -46,7 +58,7 @@ export interface Room {
   config: GameConfig;
   host: string;
   members: Member[];
-  /** Watchers: they receive public information only, never a hand. */
+  /** Watchers: public information only, plus the one hand its player agreed to show. */
   spectators: Spectator[];
   /** Table option: a spectator may take the seat of a player who left. */
   allowReplacement: boolean;
@@ -61,6 +73,11 @@ export interface Room {
   robotTurn?: string;
   /** 1.6.0: who decides to replace an absent player once his countdown ends (absent = host). */
   absentReplace?: "host" | "vote";
+  /** 1.8.3: who decides a reported fault (absent = the game checks). */
+  faultDecision?: "game" | "vote";
+  faultVote?: FaultVote;
+  /** 1.8.3: outcome of the last vote, announced to the table. */
+  faultResult?: { id: string; text: string; confirmed: boolean; yes: number; no: number; at: number };
   /** 1.6.0: when the current round ended (start of the ready phase). */
   roundEndSince?: number;
   /** 1.6.0: absent player id -> sessions that voted to replace him. */

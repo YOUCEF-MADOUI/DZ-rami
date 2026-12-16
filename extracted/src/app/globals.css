@@ -790,3 +790,38 @@ body {
   .game-layout > .game-notices > * { flex:1 1 260px; min-width:0; }
   .game-layout > .game-notices > .video-strip { flex:0 0 auto; }
 }
+
+/* 1.8.3: full-screen panels are fixed, so the body's safe-area padding does not
+   reach them: without this their header sat under the status bar of some phones. */
+.safe-panel {
+  padding:calc(.75rem + env(safe-area-inset-top, 0px)) calc(.75rem + env(safe-area-inset-right, 0px)) calc(.75rem + env(safe-area-inset-bottom, 0px)) calc(.75rem + env(safe-area-inset-left, 0px));
+}
+.panel-arrow {
+  display:flex; flex:0 0 auto; align-items:center; justify-content:center; width:44px; height:44px;
+  border-radius:10px; background:#f59e0b; color:#0f172a; font-size:20px; font-weight:900;
+}
+
+/* 1.8.3, Android app: no fanned card backs, only the count beside the name.
+   The opponents sit on one line above the table; the melds take the whole felt
+   (the landscape phone rules above already do the same, with their own sizes). */
+[data-native] .arena-stage .seat-panel .opponent-hand { display:none; }
+@media not all and (orientation: landscape) and (max-height: 500px) {
+  [data-native] .arena-stage .opponent-strip {
+    display:flex; position:absolute; z-index:25; top:4px; left:6px; right:6px;
+    justify-content:space-around; align-items:flex-start; gap:4px;
+  }
+  [data-native] .arena-stage .opponent-strip .seat-panel {
+    position:static; transform:none; display:block; flex:1 1 0; min-width:0; width:auto; padding:0;
+  }
+  [data-native] .arena-stage .opponent-strip .seat-panel-heading,
+  [data-native] .arena-stage .opponent-strip .seat-player-name { justify-content:center; text-align:center; }
+  [data-native] .game-layout .public-play-area { inset:52px 8px 8px; }
+}
+
+/* 1.8.3: vote on a fault. A card at the top, so the melds and the discard stay visible. */
+.fault-vote {
+  position:fixed; z-index:43; top:calc(env(safe-area-inset-top, 0px) + 44px); left:50%; transform:translateX(-50%);
+  width:min(22rem, calc(100vw - 24px)); padding:10px 14px; border:2px solid #f59e0b; border-radius:14px;
+  background:#0f172af2; box-shadow:0 10px 30px #0009; text-align:center;
+}
+@media (orientation: landscape) and (max-height: 500px) { .fault-vote { top:8px; padding:6px 12px; } }

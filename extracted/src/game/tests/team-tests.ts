@@ -92,7 +92,7 @@ test('Discard fault checks teammate snapshot, not opponents; confirmed report ap
  const run={...meld('public',['J','Q','K'],'spades'),ownerId:'player-2'};const ace=c('A','spades');
  let state=fixture([[ace,c('2','clubs')],[],[],[]],[run]);state={...state,players:state.players.map(p=>({...p,status:'opened'}))};
  const ended=discard(state,ace.id);assert.equal(ended.faults.length,0);assert(ended.lastCompletedTurnAction!.wasDiscardPlayable);
- const report=reportFault({...ended,tableCombinations:[]},'player-1','player-0','playable_discard');assert(report.valid);assert.equal(report.state.phase,'round_end');assert.equal(report.state.roundResults.at(-1)!.scores['team-1'],110);assert.equal(report.state.faults[0].penalty,DEFAULT_CONFIG.playableDiscardPenalty);
+ const report=reportFault({...ended,tableCombinations:[]},'player-1','player-0','playable_discard');assert(report.valid);assert.equal(report.state.phase,'round_end');assert.equal(report.state.roundResults.at(-1)!.scores['team-1'],100);assert.equal(report.state.faults[0].penalty,DEFAULT_CONFIG.playableDiscardPenalty);
  const opposing={...state,tableCombinations:[{...run,ownerId:'player-1'}]};assert(!discard(opposing,ace.id).lastCompletedTurnAction!.wasDiscardPlayable);
  const closedMate={...state,players:state.players.map(p=>p.id==='player-2'?{...p,status:'not_opened' as const}:p)};assert(!discard(closedMate,ace.id).lastCompletedTurnAction!.wasDiscardPlayable);
  const classic={...state,config:{...DEFAULT_CONFIG,playerCount:4 as const},tableCombinations:[{...run,ownerId:'player-1'}]};assert(discard(classic,ace.id).lastCompletedTurnAction!.wasDiscardPlayable);

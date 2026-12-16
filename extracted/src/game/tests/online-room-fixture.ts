@@ -62,6 +62,7 @@ export function roomWithTable(): RoomView {
     leftSeats: [],
     absentMinutes: 0,
     absentReplace: "host",
+    faultDecision: "game",
     canReplace: false,
     private: false,
     revision: 1,

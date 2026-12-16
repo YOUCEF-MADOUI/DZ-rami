@@ -63,10 +63,10 @@ describe('2 contre 2 follows the CHOP settings (1.6.0)', () => {
   const teams = { playerCount: 4 as const, variant: 'teams' as const, suiteOuverture: 0, viergeOuverture: 0 };
   const others = [[card('K', 'spades')], [card('K', 'clubs')], [card('K', 'diamonds')]];
 
-  it('the CHOP malus applies in 2 contre 2', () => {
+  it('no CHOP malus in 2 contre 2 (1.8.3)', () => {
     const base = playingState({ ...teams, malusChopOuverture: 50 }, [[card('9', 'clubs'), card('7', 'diamonds')], ...others], 'must_draw');
     const chopped = chopCard({ ...base, discardPile: [card('Q', 'hearts', 'top')] });
-    expect(chopped.faults.map(f => f.penalty)).toEqual([50]);
+    expect(chopped.faults.map(f => f.penalty)).toEqual([]);
   });
 
   it('CHOP obligatoire applies in 2 contre 2', () => {

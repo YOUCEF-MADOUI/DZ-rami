@@ -66,6 +66,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
     variant: config.variant ?? "classic",
   }));
   const [absentReplace, setAbsentReplace] = useState<"host" | "vote">("host");
+  const [faultDecision, setFaultDecision] = useState<"game" | "vote">("game");
   const pending = useRef(false),
     retry = useRef<Record<string, unknown> | null>(null);
   const accept = useCallback(
@@ -204,7 +205,14 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
     onInGame?.(inGame);
   }, [inGame, onInGame]);
   useEffect(() => () => onInGame?.(false), [onInGame]);
-  const send = (action: OnlineAction) =>
+  const send = (action: OnlineAction) => {
+    if (action.type === "voteFault" || action.type === "askHand" || action.type === "answerHand" || action.type === "stopHand") {
+      const { type, ...fields } = action;
+      return submit({ command: type, ...fields });
+    }
+    return sendAction(action);
+  };
+  const sendAction = (action: OnlineAction) =>
     action.type === "replace" || action.type === "stopWatching" || action.type === "resume" || action.type === "readyNext" ||
     action.type === "replaceAbsent" || action.type === "voteAbsent"
       ? // Seating commands live at the top level of the protocol.
@@ -368,6 +376,12 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                     {room.absentReplace === "vote" ? "par vote" : "par l’hôte"}
                   </strong>
                 </p>
+                <p>
+                  Fautes signalées :{" "}
+                  <strong data-room-fault-decision>
+                    {room.faultDecision === "vote" ? "décidées par vote" : "vérifiées par le jeu"}
+                  </strong>
+                </p>
                 <p data-room-replacement>
                   Remplacement d’un joueur ayant quitté la partie :{" "}
                   <strong>
@@ -396,7 +410,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
               <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
                 Règles de la table (définies par le créateur)
               </h4>
-              <RoomRulesSummary config={room.config} />
+              <RoomRulesSummary config={room.config} faultDecision={room.faultDecision} />
               <details className="mt-2">
                 <summary className="text-xs text-amber-300 cursor-pointer">
                   Voir le détail complet en lecture seule
@@ -553,6 +567,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                     allowReplacement,
                     absentMinutes,
                     absentReplace,
+                    faultDecision,
                     config: tableConfig,
                   });
                 }}
@@ -652,6 +667,22 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                     <option value="vote">Par vote (tous les joueurs restants)</option>
                   </select>
                 </label>
+                <label className="block mb-1 text-sm text-slate-300">
+                  Faute signalée : qui décide ?
+                  <select
+                    data-fault-decision-select
+                    value={faultDecision}
+                    onChange={(e) => setFaultDecision(e.target.value as "game" | "vote")}
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-700 text-white border border-slate-600"
+                  >
+                    <option value="game">Le jeu vérifie</option>
+                    <option value="vote">La table vote Oui ou Non</option>
+                  </select>
+                </label>
+                <p className="text-[11px] text-slate-500 mb-3">
+                  Par vote : la partie s’arrête 30 secondes au plus et tous les
+                  joueurs votent, l’accusé aussi. Il faut plus de Oui que de Non.
+                </p>
                 <p className="text-[11px] text-slate-500 mb-3">
                   Si un joueur est hors ligne ou ne joue pas, un compte à rebours
                   s’affiche. À zéro, l’hôte (ou le vote de tous les autres joueurs)
@@ -711,9 +742,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                     {tableConfig.chopObligatoire ? "oui" : "non"} · tierce
                     obligatoire {tableConfig.tierceObligatoire ? "oui" : "non"}{" "}
                     · malus CHOP {chopMalus(tableConfig, false) || "off"}/{" "}
-                    {tableConfig.malusChopJoueurOuvertActif
-                      ? tableConfig.malusChopJoueurOuvert
-                      : "off"}{" "}
+                    {chopMalus(tableConfig, true) || "off"}{" "}
                     · cycles {tableConfig.maxCycles} · limite{" "}
                     {tableConfig.targetScore ?? 0}
                   </div>

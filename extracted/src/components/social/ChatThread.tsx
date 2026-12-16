@@ -54,7 +54,7 @@ export default function ChatThread({ id, name, tag, avatar, photoRev, onBack }: 
   return (
     <div data-chat-thread className="flex min-h-0 flex-1 flex-col gap-2">
       <header className="flex items-center gap-2">
-        <button type="button" onClick={onBack} aria-label="Retour aux conversations" className="rounded bg-slate-800 px-2 py-1 text-sm">
+        <button type="button" onClick={onBack} aria-label="Retour aux conversations" className="panel-arrow">
           ←
         </button>
         <Avatar id={id} avatar={avatar} photoRev={photoRev} size={28} />

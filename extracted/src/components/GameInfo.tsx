@@ -4,7 +4,7 @@ import type { GameConfig } from '@/game/core/types';
 import RoomRulesSummary from './online/RoomRulesSummary';
 
 /** ⓘ button of the side column (1.8.2): the rules of this table, nothing else. */
-export default function GameInfo({ config }: { config: GameConfig }) {
+export default function GameInfo({ config, faultDecision }: { config: GameConfig; faultDecision?: 'game' | 'vote' }) {
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen(o => !o);
   return (
@@ -20,7 +20,7 @@ export default function GameInfo({ config }: { config: GameConfig }) {
       {open && (
         <div data-info-panel role="dialog" aria-label="Règles de la table" className="info-panel">
           <p className="mb-1 font-bold text-sky-300">Règles de la table</p>
-          <RoomRulesSummary config={config} />
+          <RoomRulesSummary config={config} faultDecision={faultDecision} />
           <button onClick={toggle} className="btn-secondary mt-2 w-full py-1 text-xs">Fermer</button>
         </div>
       )}

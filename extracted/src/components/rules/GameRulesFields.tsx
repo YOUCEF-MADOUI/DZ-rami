@@ -218,6 +218,8 @@ export default function GameRulesFields({
   const updateToggle: ToggleSettingProps["onUpdate"] = (field, value) =>
     update(field, value);
   const chopLocked = reasonFor("chopObligatoire");
+  // 1.8.3: no CHOP malus between teams (chopMalus ignores the settings).
+  const noMalus = config.variant === "teams" ? "Pas de malus CHOP en 2 contre 2." : undefined;
   // 1.8.2: on / off; a table saved with 0 points shows as off, and switching on gives 50 back.
   const openingMalusOn = chopMalus(config, false) > 0;
   const toggleOpeningMalus: ToggleSettingProps["onUpdate"] = (field, value) => {
@@ -258,7 +260,7 @@ export default function GameRulesFields({
             label="Malus CHOP ouverture"
             value={openingMalusOn}
             field="malusChopOuvertureActif"
-            reason={chopLocked}
+            reason={chopLocked ?? noMalus}
             onUpdate={toggleOpeningMalus}
           />
           {openingMalusOn && (
@@ -274,12 +276,12 @@ export default function GameRulesFields({
           )}
           <ToggleSetting
             label="Malus CHOP joueur ouvert"
-            value={config.malusChopJoueurOuvertActif}
+            value={config.malusChopJoueurOuvertActif && !noMalus}
             field="malusChopJoueurOuvertActif"
-            reason={reasonFor("malusChopJoueurOuvertActif")}
+            reason={reasonFor("malusChopJoueurOuvertActif") ?? noMalus}
             onUpdate={updateToggle}
           />
-          {config.malusChopJoueurOuvertActif && (
+          {config.malusChopJoueurOuvertActif && !noMalus && (
             <NumberSetting
               label="↳ Valeur du malus"
               value={config.malusChopJoueurOuvert}

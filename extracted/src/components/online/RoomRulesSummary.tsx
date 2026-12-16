@@ -2,7 +2,7 @@
 import type { GameConfig } from "@/game/core/types";
 import { chopMalus, MODE_LABEL } from "@/game/core/variants";
 
-export default function RoomRulesSummary({ config }: { config: GameConfig }) {
+export default function RoomRulesSummary({ config, faultDecision }: { config: GameConfig; faultDecision?: "game" | "vote" }) {
   return (
     <div
       className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300"
@@ -42,9 +42,7 @@ export default function RoomRulesSummary({ config }: { config: GameConfig }) {
         <li>
           Malus CHOP ouverture : {chopMalus(config, false) || "désactivé"} ·
           joueur ouvert :{" "}
-          {config.malusChopJoueurOuvertActif
-            ? config.malusChopJoueurOuvert
-            : "désactivé"}
+          {chopMalus(config, true) || "désactivé"}
         </li>
         <li>
           RS {config.rsScorePerCard}/carte · RJ{" "}
@@ -58,6 +56,9 @@ export default function RoomRulesSummary({ config }: { config: GameConfig }) {
           {config.playableDiscardPenalty} · carré non récupéré{" "}
           {config.carreNotRecoveredPenalty}
         </li>
+        {faultDecision && (
+          <li data-fault-decision>Fautes signalées : {faultDecision === "vote" ? "décidées par vote" : "vérifiées par le jeu"}</li>
+        )}
         <li>
           Cycles max : {config.maxCycles} · limite de points :{" "}
           {config.targetScore ?? 0}

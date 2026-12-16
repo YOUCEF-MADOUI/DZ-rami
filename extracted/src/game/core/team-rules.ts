@@ -7,7 +7,7 @@ export function isTeamMode(config: GameConfig): boolean { return config.variant 
 export function normalizeVariantConfig(config: GameConfig): GameConfig {
   if(!isTeamMode(config))return config;
   if(config.playerCount!==4)throw new Error('Le mode 2 contre 2 exige quatre joueurs.');
-  // 1.6.0: the CHOP settings follow the chosen mode in 2 contre 2 too; team scoring stays fixed.
+  // 1.6.0: the CHOP settings follow the chosen mode in 2 contre 2 too (1.8.3: except the malus, see chopMalus); team scoring stays fixed.
   return {...config,rsScorePerCard:10,rjScorePerCard:20,rsNonOpenedPenalty:100,rjNonOpenedPenalty:200};
 }
 export function teamOf(player: Pick<Player,'seat'>): TeamId {
@@ -50,10 +50,24 @@ export function calculateTeamScores(state: GameState,winnerId: string|null,endTy
         for(const p of players)items.push({label:p.name,points:p.status==='not_opened'?state.config.rsNonOpenedPenalty:p.hand.length*state.config.rsScorePerCard});
       }
     }
-    if(endType!=='null_round')for(const fault of state.faults.filter(f=>players.some(p=>p.id===f.playerId)&&!(team===winnerTeam&&isChopMalus(f))))items.push({label:fault.description,points:fault.penalty});
+    if(endType!=='null_round')for(const fault of state.faults.filter(f=>players.some(p=>p.id===f.playerId)&&!isChopMalus(f)))items.push({label:fault.description,points:fault.penalty});
     scores[team]=items.reduce((sum,item)=>sum+item.points,0);scoreBreakdown[team]=items;
   }
   return {winnerId,endType,scores,scoreBreakdown,teamScoreVersion:2,faults:endType==='null_round'?[]:[...state.faults]};
+}
+/**
+ * 1.8.3: a confirmed fault ends the round. The team at fault takes the penalty
+ * only (no cards left, no unopened player); the other team wins the round.
+ */
+export function calculateTeamFaultScores(state: GameState,accuserId: string,accusedId: string):RoundResult {
+  const guilty=teamOfPlayer(state,accusedId);
+  const winnerId=teamOfPlayer(state,accuserId)===guilty?state.players.find(p=>teamOf(p)!==guilty)!.id:accuserId;
+  const scores:Record<string,number>={};const scoreBreakdown:Record<string,ScoreBreakdownItem[]>={};
+  for(const team of TEAM_IDS){
+    const items=state.faults.filter(f=>teamOfPlayer(state,f.playerId)===team&&!isChopMalus(f)).map(f=>({label:f.description,points:f.penalty}));
+    scores[team]=items.reduce((sum,item)=>sum+item.points,0);scoreBreakdown[team]=items;
+  }
+  return {winnerId,endType:'RS',scores,scoreBreakdown,teamScoreVersion:2,faults:[...state.faults]};
 }
 /** Recompute from the round ledger; repeated rejected actions cannot double-count a round. */
 export function settleTeamScores(state: GameState): GameState {

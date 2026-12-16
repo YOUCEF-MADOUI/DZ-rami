@@ -3,6 +3,8 @@ import SeatAddFriend from "@/components/social/SeatAddFriend";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
+import FaultVote from "./FaultVote";
+import HandSharing from "./HandSharing";
 import AbsentCountdown from "./AbsentCountdown";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
@@ -86,7 +88,9 @@ export default function OnlineGameScreen({
 }: Props) {
   const spectator = room.viewerRole === "spectator";
   const game = room.game!,
-    viewer = spectator
+    // 1.8.3: a spectator sees the hand of a player who agreed (game.viewerId is then that player).
+    watching = spectator && !!game.viewerId,
+    viewer = spectator && !watching
       ? // Watchers have no seat: a neutral placeholder keeps the layout identical.
         {
           id: "",
@@ -372,7 +376,7 @@ export default function OnlineGameScreen({
         players={players}
         onStats={() => setScores(true)}
         suite={game.suite}
-        info={<GameInfo config={game.config} />}
+        info={<GameInfo config={game.config} faultDecision={room.faultDecision} />}
         extra={
           !spectator && (
             <>
@@ -421,6 +425,7 @@ export default function OnlineGameScreen({
         </div>
       )}
 
+      <HandSharing room={room} disabled={disabled} send={send} />
       {!spectator && room.absent?.playerId === room.viewerId && (
         <div data-my-absent role="status" className="local-player-summary px-3 py-1 bg-amber-950/80 text-[11px] text-amber-100">
           <span>
@@ -512,6 +517,7 @@ export default function OnlineGameScreen({
           </div>
         )}
       </div>
+      <FaultVote room={room} disabled={disabled} send={send} />
       <DiscardEffects event={game.lastDiscard} />
       <StockEffects
         round={game.roundNumber}
@@ -552,7 +558,7 @@ export default function OnlineGameScreen({
                     <button
                       className="seat-player-name"
                       style={{ color: playerColor(game.players, p.id) }}
-                      onClick={() => setReport(p.id)}
+                      onClick={spectator ? undefined : () => setReport(p.id)}
                     >
                       {p.isAI && <span data-bot-badge aria-label="robot">🤖 </span>}
                       {p.name} ({p.handCount}){" "}
@@ -656,7 +662,7 @@ export default function OnlineGameScreen({
         {/* Same rule as the local screen: a returned carré is visible at once. */}
         <BasePile cards={game.baseCards ?? []} onInspect={() => setBaseInspect(true)} />
       </div>
-      {(game.phase === "playing" || game.phase === "round_end") && !spectator && (
+      {(game.phase === "playing" || game.phase === "round_end") && (!spectator || watching) && (
         <section
           aria-label={`Zone de ${viewer.name}`}
           data-player-zone={viewer.id}
@@ -1057,6 +1063,7 @@ export default function OnlineGameScreen({
                 >
                   Confirmer le signalement
                 </button>
+                {room.faultDecision === "vote" && <p className="mt-2 text-xs text-slate-400">La table votera Oui ou Non.</p>}
               </div>
             )}
             {joker && (

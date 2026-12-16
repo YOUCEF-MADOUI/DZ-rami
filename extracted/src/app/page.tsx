@@ -12,6 +12,7 @@ import { StartupTutorial } from '@/components/Tutorial';
 import { sendHello } from '@/game/stats/hello';
 import GameScreen from '@/components/GameScreen';
 import ScoreBoard from '@/components/ScoreBoard';
+import { isNativeApp } from '@/game/native/platform';
 import { backTarget, installAndroidBackButton } from '@/game/native/android-back';
 import { MonetizationProvider, useMonetization } from '@/game/ads/MonetizationProvider';
 import { getAppTally, getGameTally, useAdTallyFlushing, useAppAdblockProbe } from '@/game/ads/app-tally';
@@ -45,6 +46,8 @@ export default function Page() {
   useAdTallyFlushing();
   useAppAdblockProbe();
   useEffect(() => installSoundUnlock(), []);
+  // 1.8.3: the Android app shows card counts instead of the opponents' card backs (globals.css).
+  useEffect(() => { document.documentElement.toggleAttribute('data-native', isNativeApp()); }, []);
   return <UpdateGate><MonetizationProvider tally={getAppTally()}><SocialProvider><App /></SocialProvider></MonetizationProvider></UpdateGate>;
 }
 

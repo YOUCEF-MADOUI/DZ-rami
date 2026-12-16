@@ -35,8 +35,15 @@ export type OnlineAction =
   /** 1.6.0: absent player decision (top-level commands). */
   | { type: "replaceAbsent"; playerId: string }
   | { type: "voteAbsent"; playerId: string }
+  /** 1.8.3: vote on a reported fault (top-level command). */
+  | { type: "voteFault"; voteId: string; yes: boolean }
+  /** 1.8.3: a spectator asks to see a hand, its player answers, either one stops (top-level commands). */
+  | { type: "askHand"; playerId: string }
+  | { type: "answerHand"; spectatorId: string; accept: boolean }
+  | { type: "stopHand"; spectatorId?: string }
   | { type: "replace"; slot?: number };
-export interface RoomSpectator { name: string; connected: boolean }
+/** `watching`: the player whose hand this spectator sees, with his agreement (told to the whole table). */
+export interface RoomSpectator { name: string; connected: boolean; watching?: string }
 export interface RoomSummary {
   id: string;
   name: string;
@@ -100,6 +107,17 @@ export interface RoomView extends RoomSummary {
   absentMinutes: number;
   /** 1.6.0: who decides to replace an absent player. */
   absentReplace: "host" | "vote";
+  /** 1.8.3: who decides a reported fault. */
+  faultDecision: "game" | "vote";
+  /** 1.8.3: the vote in progress (the game is paused). */
+  faultVote?: { id: string; accuserId: string; accusedId: string; fault: FaultType; yes: number; no: number; voters: number; leftMs: number; canVote: boolean; voted?: boolean };
+  /** 1.8.3: outcome of the last vote, for a few seconds. */
+  faultResult?: { id: string; text: string; confirmed: boolean; yes: number; no: number };
+  /** 1.8.3, player: spectators asking to see his hand, and those who see it. */
+  handRequests?: { id: string; name: string }[];
+  handViewers?: { id: string; name: string }[];
+  /** 1.8.3, spectator: his own request. */
+  handView?: { playerId: string; status: "asked" | "granted" | "refused" };
   /** 1.6.0: between rounds, who is ready for the next one. */
   nextRound?: { readyIds: string[]; waiting: string[]; meReady: boolean };
   /** 1.6.0: players whose absent countdown ended, waiting for the host or a vote. */

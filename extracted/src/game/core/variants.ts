@@ -69,6 +69,8 @@ export function updateRule<K extends keyof GameConfig>(config: GameConfig, key: 
 
 /** 1.8.2: the malus a CHOP gives to the previous player, by the state of the one who chops. */
 export function chopMalus(config: GameConfig, opened: boolean): number {
+  // 1.8.3: no CHOP malus in 2 contre 2, whatever the settings say.
+  if (config.variant === 'teams') return 0;
   if (opened) return config.malusChopJoueurOuvertActif ? config.malusChopJoueurOuvert : 0;
   return config.malusChopOuvertureActif === false ? 0 : config.malusChopOuverture;
 }

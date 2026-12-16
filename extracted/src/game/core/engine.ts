@@ -1,5 +1,5 @@
 import { chopMalus, enforceMode, initialSuite, viergeThreshold, RAMI_DIRECT_REFUSAL } from './variants';
-import { normalizeVariantConfig, isTeamMode, isChopMalus, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf } from './team-rules';
+import { normalizeVariantConfig, isTeamMode, isChopMalus, openingRequirements, isDiscardPlayable, calculateTeamScores, calculateTeamFaultScores, settleTeamScores, teamOf } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
 // =====================================================
@@ -1356,8 +1356,11 @@ function reportFaultImpl(
   state: GameState,
   accuserId: string,
   accusedId: string,
-  type: FaultType
+  type: FaultType,
+  /** 1.8.3: decision of the table (« faute par vote »); absent = the game checks. */
+  verdict?: boolean,
 ): FaultReportResult {
+  const isFault = (evidence: CompletedTurnActionSnapshot) => verdict ?? isFaultTrue(state, evidence, accusedId, type);
   if (state.phase !== 'playing' && state.phase !== 'round_end') {
     return { state, valid: false, message: 'Impossible de signaler maintenant' };
   }
@@ -1372,7 +1375,7 @@ function reportFaultImpl(
   const latest = state.lastCompletedTurnActionsByPlayer[accusedId];
   // 1.8.1: opening, combination and carré faults stay reportable for the whole
   // round: the first earlier turn of the accused that holds this fault is judged.
-  const earlier = LATE_FAULTS.includes(type) && !(latest && isFaultTrue(state, latest, accusedId, type))
+  const earlier = verdict === undefined && LATE_FAULTS.includes(type) && !(latest && isFaultTrue(state, latest, accusedId, type))
     ? (state.faultHistoryByPlayer?.[accusedId] ?? []).find(candidate =>
         isFaultTrue(state, candidate, accusedId, type) &&
         !state.reports.some(report => report.confirmed && report.accusedId === accusedId && report.snapshotId === candidate.id && report.faultType === type))
@@ -1409,7 +1412,7 @@ function reportFaultImpl(
   }
 
   // 1.8.1: a playable discard is reported before the next player draws or chops.
-  if (type === 'playable_discard' && isFaultTrue(state, snapshot, accusedId, type)) {
+  if (type === 'playable_discard' && (verdict !== undefined || isFault(snapshot))) {
     const lastTurn = state.lastCompletedTurnAction;
     const tooLate = (lastTurn != null && lastTurn.id !== snapshot.id) || (state.phase === 'playing' && Boolean(state.turnState?.hasDrawn));
     if (tooLate) {
@@ -1435,7 +1438,7 @@ function reportFaultImpl(
     timestamp: Date.now(),
   };
 
-  if (state.phase === 'round_end' && isFaultTrue(state, snapshot, accusedId, type)) {
+  if (state.phase === 'round_end' && isFault(snapshot)) {
     const fault = createFault(accusedId, type, state.config);
     return {
       state: addLateFault(state, accused, fault, { ...record, confirmed: true }, action),
@@ -1443,7 +1446,7 @@ function reportFaultImpl(
       message: `Faute confirmée : ${accused.name} — ${label} (+${fault.penalty}), comptée dans la manche terminée.`,
     };
   }
-  if (isFaultTrue(state, snapshot, accusedId, type)) {
+  if (isFault(snapshot)) {
     // Correct accusation: penalise the accused and end the round.
     const fault = createFault(accusedId, type, state.config);
     const restored = state.turnState ? rollbackOpeningDraft(state, state.turnState.playerId) : state;
@@ -1453,7 +1456,9 @@ function reportFaultImpl(
       reports: [...state.reports, { ...record, confirmed: true }],
       actionHistory: [...state.actionHistory, action],
     };
-    const roundResult = calculateRoundScores(stateWithFault, accuserId, 'RS');
+    const roundResult = isTeamMode(state.config)
+      ? calculateTeamFaultScores(stateWithFault, accuserId, accusedId)
+      : calculateRoundScores(stateWithFault, accuserId, 'RS');
     const finalPlayers = stateWithFault.players.map(p => {
       const roundScore = roundResult.scores[p.id] || 0;
       return { ...p, score: p.score + roundScore, roundScores: [...p.roundScores, roundScore] };
@@ -1479,7 +1484,9 @@ function reportFaultImpl(
       actionHistory: [...state.actionHistory, action],
     },
     valid: false,
-    message: `Contrôle effectué : ${accused.name} n'a pas commis « ${label} ». Aucune pénalité.`,
+    message: verdict === undefined
+      ? `Contrôle effectué : ${accused.name} n'a pas commis « ${label} ». Aucune pénalité.`
+      : `Faute refusée par le vote : ${accused.name} — ${label}. Aucune pénalité.`,
   };
 }
 
@@ -1921,10 +1928,16 @@ export function finalizeScoreLimit(state: GameState): GameState {
   return state.phase==='round_end' && typeof target==='number' && target>0 &&
     state.players.some(p=>p.score>=Math.min(3000,target)) ? {...state,phase:'game_end'} : state;
 }
-export function reportFault(...args: Parameters<typeof reportFaultImpl>): ReturnType<typeof reportFaultImpl> {
-  const result=reportFaultImpl(...args);
+export function reportFault(state: GameState, accuserId: string, accusedId: string, type: FaultType): FaultReportResult {
+  return settledReport(state,reportFaultImpl(state,accuserId,accusedId,type));
+}
+/** 1.8.3: same consequences as a report, but the table decided (option « faute par vote »). */
+export function reportFaultByVote(state: GameState, accuserId: string, accusedId: string, type: FaultType, confirmed: boolean): FaultReportResult {
+  return settledReport(state,reportFaultImpl(state,accuserId,accusedId,type,confirmed));
+}
+function settledReport(before: GameState, result: FaultReportResult): FaultReportResult {
   // A late report (round already over) never ends the game by itself: the game
   // ends when the next round would start (spec 1.6.0, after a rami).
   const settled=settleTeamScores(result.state);
-  return {...result,state:args[0].phase==='round_end'?settled:finalizeScoreLimit(settled)};
+  return {...result,state:before.phase==='round_end'?settled:finalizeScoreLimit(settled)};
 }

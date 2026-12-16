@@ -226,7 +226,7 @@ export default function PlayersPanel({
     <aside
       data-players-panel
       aria-label="Joueurs"
-      className="fixed inset-0 z-[45] flex flex-col gap-2 bg-slate-900 p-3 text-white shadow-2xl lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[18rem] lg:border-l lg:border-slate-700"
+      className="safe-panel fixed inset-0 z-[45] flex flex-col gap-2 bg-slate-900 text-white shadow-2xl lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[18rem] lg:border-l lg:border-slate-700"
     >
       <header data-panel-me className="flex items-center gap-2">
         <span className="relative">
@@ -240,8 +240,8 @@ export default function PlayersPanel({
           </span>
           <span className="text-xs text-emerald-300">En ligne</span>
         </span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Réduire le volet joueurs" className="rounded bg-slate-800 px-2 py-1 text-slate-300">
-          ▸
+        <button type="button" onClick={() => setOpen(false)} aria-label="Réduire le volet joueurs" className="panel-arrow">
+          →
         </button>
       </header>
 
