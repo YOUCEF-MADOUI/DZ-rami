@@ -5,7 +5,11 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: a27dca4, 1.8.2, last rule change: whoever goes out (RS / RJ; the whole team
+ * Base: 3284edc, 1.8.3, last rule change: in 2v2 a fault costs its team 100 / 200 once,
+ * without any CHOP malus; a reported fault can be decided by a vote of the table;
+ * a spectator may see the hand of a player who agrees; closing an old table no
+ * longer releases players who are at another one.
+ * Before: a27dca4, 1.8.2: whoever goes out (RS / RJ; the whole team
  * in 2v2) keeps no CHOP malus; the opening CHOP malus can be switched off.
  * Before: 366dc80, 1.8.1: a card of the same value and suit
  * (or any Joker) stands for the chopped card / recovered Joker; playable
@@ -25,7 +29,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "a27dca4";
+const base = process.argv[2] || "3284edc";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
