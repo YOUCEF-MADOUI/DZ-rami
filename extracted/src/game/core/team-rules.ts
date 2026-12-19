@@ -29,6 +29,10 @@ export function discardFaultTable(state: GameState, playerId: string, table: Com
 }
 /** The malus a CHOP gave to the previous player (chopCardImpl), not a reported fault. */
 export function isChopMalus(fault: Fault): boolean { return !!fault.id?.startsWith('chop:'); }
+/** 1.8.5: CHOP malus waiting on a player this round (he keeps none if he goes out with RS / RJ). */
+export function chopMalusTotal(state: Pick<GameState,'faults'>, playerId: string): number {
+  return state.faults.filter(f=>f.playerId===playerId&&isChopMalus(f)).reduce((sum,f)=>sum+f.penalty,0);
+}
 export function calculateTeamScores(state: GameState,winnerId: string|null,endType:RoundEndType):RoundResult {
   const winnerTeam=winnerId?teamOfPlayer(state,winnerId):undefined;
   const scores:Record<string,number>={};const scoreBreakdown:Record<string,ScoreBreakdownItem[]>={};

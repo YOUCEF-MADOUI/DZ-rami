@@ -48,6 +48,13 @@ html, body {
 }
 html, body { height: 100vh; height: 100dvh; }
 
+/* 1.8.5: on a touch screen, a long press must not select the nearest word
+   (only the fields where the player writes keep the selection). */
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+}
+
 /* House / ad banner: 50 px (AdMob standard banner). The body already keeps
    the gesture bar clear with its safe-area padding. */
 .ad-banner { height: 50px; }
@@ -591,7 +598,13 @@ body {
 /* The playing screen must look exactly like the local one: no button restyling here. */
 
 /* ── Game screen top bar (portrait and landscape) ─────────────────────────── */
-.hand-sort-cycle { display:none; }
+.hand-sort-cell, .hand-sort-cycle { display:none; }
+/* 1.8.5: held for 2 seconds, the sort button fills up then locks. */
+.sort-button { touch-action:manipulation; background-image:linear-gradient(#f59e0b,#f59e0b); background-repeat:no-repeat; background-size:0 100%; }
+.sort-button[data-holding] { background-size:100% 100%; transition:background-size 2s linear; }
+/* 1.8.5: CHOP malus waiting on the player, as high as the sort button beside it. */
+.chop-malus { display:inline-flex; align-items:center; gap:3px; align-self:stretch; flex-shrink:0; padding:0 5px; border-radius:4px; background:#fee2e2; color:#b91c1c; font-size:10px; font-weight:800; line-height:1; white-space:nowrap; }
+.chop-malus svg { height:17px; width:auto; }
 
 /* ── 1.4.0 bottom row: CHOP and contextual actions | hand | PIOCHER ────────
    Portrait / desktop: the two action groups sit on one line above the hand
@@ -638,10 +651,15 @@ body {
   }
   .game-layout .hand-row > .hand-layout { display:contents; --card-width:46px; --card-height:68px; }
   .game-layout .hand-sortbar { display:none; }
+  .game-layout .hand-sort-cell { grid-area:sort; display:flex; align-items:stretch; gap:3px; margin:0 0 6px 4px; }
+  .game-layout .hand-sort-cell .chop-malus { flex-direction:column; justify-content:center; padding:0 3px; border-radius:8px; }
+  .game-layout .hand-sort-cell .chop-malus svg { height:24px; }
   .game-layout .hand-sort-cycle {
-    grid-area:sort; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
-    width:40px; height:56px; margin:0 0 6px 4px; border-radius:8px; background:#334155; color:#fbbf24; font-size:16px; font-weight:800;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    width:40px; height:56px; border-radius:8px; background-color:#334155; color:#fbbf24; font-size:16px; font-weight:800;
   }
+  .game-layout .hand-sort-cycle[aria-pressed="true"] { background-color:#f59e0b; color:#0f172a; }
+  .game-layout .hand-sort-cycle[aria-pressed="true"] .hand-sort-cycle-mode { color:#0f172a; }
   .game-layout .hand-sort-cycle-mode { font-size:9px; color:#cbd5e1; }
   .game-layout .hand-fan {
     grid-area:hand; min-width:0; padding:10px 8px 36px;

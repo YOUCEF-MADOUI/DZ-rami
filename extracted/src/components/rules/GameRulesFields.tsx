@@ -275,7 +275,7 @@ export default function GameRulesFields({
             />
           )}
           <ToggleSetting
-            label="Malus CHOP joueur ouvert"
+            label="Malus CHOP joueur ouvert (carte jouée sur la table)"
             value={config.malusChopJoueurOuvertActif && !noMalus}
             field="malusChopJoueurOuvertActif"
             reason={reasonFor("malusChopJoueurOuvertActif") ?? noMalus}

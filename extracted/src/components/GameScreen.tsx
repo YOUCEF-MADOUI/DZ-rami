@@ -26,7 +26,8 @@ import DiscardEffects from './DiscardEffects';
 import OpponentHand from './OpponentHand';
 import BasePile from './BasePile';
 import { projectPlayerView, PublicPlayer } from '@/game/core/public-view';
-import { isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
+import { useSortLock } from '@/game/ui/use-sort-lock';
+import { chopMalusTotal, isTeamMode, teamOf, TEAM_NAMES, openingRequirements, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
 import { orderHand, sortHand } from '@/game/ui/hand-layout';
 import { canLockSelection } from '@/game/ui/lock-selection';
 import PlayerHand from './PlayerHand';
@@ -96,6 +97,8 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const [message, setMessage] = useState('');
   // 1.8.2: the player's own order; the sort button sorts it once.
   const [order, setOrder] = useState<string[]>(initialView?.manualOrder ?? []);
+  // 1.8.5: 2-second press on « Trier »: the hand stays sorted.
+  const [sortLocked, toggleSortLock] = useSortLock();
   const [discardHover, setDiscardHover] = useState(false);
   const [comboHover, setComboHover] = useState<string | null>(null);
   const [comboHoverValid, setComboHoverValid] = useState(false);
@@ -143,8 +146,11 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
     return ()=>window.removeEventListener('pagehide',persist);
   },[gameState,order,activeLockedSets,selectedCards,onPersist]);
   const orderedHand = useMemo(
-    () => orderHand(humanCards, order),
-    [humanCards, order]
+    () => {
+      const cards = orderHand(humanCards, order);
+      return sortLocked ? sortHand(cards, activeLockedSets) : cards;
+    },
+    [humanCards, order, sortLocked, activeLockedSets]
   );
   // ── AUTO-DETECT GROUPS among adjacent cards ──
   const handGroups = useMemo(() => detectHandGroupsWithJokers(orderedHand), [orderedHand]);
@@ -192,8 +198,9 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
   const handleSort = useCallback(() => applyOrder(sortHand(orderedHand, activeLockedSets).map(c => c.id)), [applyOrder, orderedHand, activeLockedSets]);
   // ── Reorder: move a whole block (group or single card) ──
   const handleReorder = useCallback((blockIds: string[], toIndex: number) => {
+    if (sortLocked) return;
     applyOrder(moveBlock(orderedHand.map(c => c.id), blockIds, toIndex));
-  }, [orderedHand, applyOrder]);
+  }, [orderedHand, applyOrder, sortLocked]);
   // ── Select a whole group ──
   // A LOCKED combination is a frozen block: selecting one must not wipe the
   // others, so several locked combinations can be selected together (and played
@@ -680,7 +687,10 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
             onSelectGroup={isMyTurn ? handleSelectGroup : () => {}}
             onAddToLockedSet={isMyTurn ? extendLockedSet : undefined}
             disabled={dealing || !isMyTurn || phase === 'must_draw'}
-            onSort={handleSort} onReorder={handleReorder}
+            onSort={handleSort} sortLocked={sortLocked}
+            onToggleSortLock={() => { handleSort(); toggleSortLock(); setMessage(sortLocked ? '🔓 Tri déverrouillé' : '🔒 Tri verrouillé : la main reste triée'); }}
+            malus={phase === 'must_draw' || phase === 'playing' ? chopMalusTotal(gameState, hp.id) : 0}
+            onReorder={handleReorder}
             onCardDragStart={canAct ? onCardDragStart : undefined}
             onCardDragEnd={canAct ? onCardDragEnd : undefined}
             onTouchDrop={canAct ? onHandTouchDrop : undefined} />

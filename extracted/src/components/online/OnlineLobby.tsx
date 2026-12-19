@@ -337,97 +337,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                 onShuffle={() => void submit({ command: "shuffleSeats" })}
               />
             </div>
-            <div>
-              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
-                Spectateurs{" "}
-                {room.spectators.length ? `(${room.spectators.length})` : ""}
-              </h4>
-              <div
-                className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300"
-                data-room-spectators
-              >
-                {room.spectators.length ? (
-                  <ul className="space-y-1">
-                    {room.spectators.map((sp, i) => (
-                      <li key={i}>
-                        {sp.name} · {sp.connected ? "connecté" : "absent"}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-slate-500">
-                    Personne ne suit la table pour le moment.
-                  </p>
-                )}
-              </div>
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
-                Options de la table
-              </h4>
-              <div className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300">
-                <p data-room-absent>
-                  Temps pour jouer quand un joueur est absent :{" "}
-                  <strong>{room.absentMinutes ? `${room.absentMinutes} min` : "désactivé"}</strong>
-                </p>
-                <p>
-                  Remplacement d’un joueur absent :{" "}
-                  <strong data-room-absent-replace>
-                    {room.absentReplace === "vote" ? "par vote" : "par l’hôte"}
-                  </strong>
-                </p>
-                <p>
-                  Fautes signalées :{" "}
-                  <strong data-room-fault-decision>
-                    {room.faultDecision === "vote" ? "décidées par vote" : "vérifiées par le jeu"}
-                  </strong>
-                </p>
-                <p data-room-replacement>
-                  Remplacement d’un joueur ayant quitté la partie :{" "}
-                  <strong>
-                    {room.allowReplacement ? "activé" : "désactivé"}
-                  </strong>
-                </p>
-                {room.hostPlayerId === room.viewerId && !room.game && (
-                  <button
-                    className="btn-secondary w-full mt-2"
-                    disabled={disabled}
-                    onClick={() =>
-                      void submit({
-                        command: "setOptions",
-                        allowReplacement: !room.allowReplacement,
-                      })
-                    }
-                  >
-                    {room.allowReplacement
-                      ? "Désactiver le remplacement"
-                      : "Activer le remplacement"}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
-                Règles de la table (définies par le créateur)
-              </h4>
-              <RoomRulesSummary config={room.config} faultDecision={room.faultDecision} />
-              <details className="mt-2">
-                <summary className="text-xs text-amber-300 cursor-pointer">
-                  Voir le détail complet en lecture seule
-                </summary>
-                <div className="mt-3">
-                  <GameRulesFields
-                    config={room.config}
-                    onChange={() => {}}
-                    readOnly
-                  />
-                </div>
-              </details>
-            </div>
-            {/* 1.8.0: seated at a table not started with a free seat: invite players online. */}
-            {room.viewerRole !== "spectator" && !room.game && room.count < room.capacity && (
-              <InviteList exclude={room.members.flatMap((m) => (m.profileId ? [m.profileId] : []))} />
-            )}
+            {/* 1.8.5: the buttons right under the players, before the spectators. */}
             <div className="space-y-3" data-room-actions>
               {room.viewerRole === "spectator" ? (
                 <>
@@ -537,6 +447,97 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
                 </>
               )}
             </div>
+            <div>
+              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
+                Spectateurs{" "}
+                {room.spectators.length ? `(${room.spectators.length})` : ""}
+              </h4>
+              <div
+                className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300"
+                data-room-spectators
+              >
+                {room.spectators.length ? (
+                  <ul className="space-y-1">
+                    {room.spectators.map((sp, i) => (
+                      <li key={i}>
+                        {sp.name} · {sp.connected ? "connecté" : "absent"}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-500">
+                    Personne ne suit la table pour le moment.
+                  </p>
+                )}
+              </div>
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
+                Options de la table
+              </h4>
+              <div className="bg-slate-800 rounded-lg p-3 text-sm text-slate-300">
+                <p data-room-absent>
+                  Temps pour jouer quand un joueur est absent :{" "}
+                  <strong>{room.absentMinutes ? `${room.absentMinutes} min` : "désactivé"}</strong>
+                </p>
+                <p>
+                  Remplacement d’un joueur absent :{" "}
+                  <strong data-room-absent-replace>
+                    {room.absentReplace === "vote" ? "par vote" : "par l’hôte"}
+                  </strong>
+                </p>
+                <p>
+                  Fautes signalées :{" "}
+                  <strong data-room-fault-decision>
+                    {room.faultDecision === "vote" ? "décidées par vote" : "vérifiées par le jeu"}
+                  </strong>
+                </p>
+                <p data-room-replacement>
+                  Remplacement d’un joueur ayant quitté la partie :{" "}
+                  <strong>
+                    {room.allowReplacement ? "activé" : "désactivé"}
+                  </strong>
+                </p>
+                {room.hostPlayerId === room.viewerId && !room.game && (
+                  <button
+                    className="btn-secondary w-full mt-2"
+                    disabled={disabled}
+                    onClick={() =>
+                      void submit({
+                        command: "setOptions",
+                        allowReplacement: !room.allowReplacement,
+                      })
+                    }
+                  >
+                    {room.allowReplacement
+                      ? "Désactiver le remplacement"
+                      : "Activer le remplacement"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
+                Règles de la table (définies par le créateur)
+              </h4>
+              <RoomRulesSummary config={room.config} faultDecision={room.faultDecision} />
+              <details className="mt-2">
+                <summary className="text-xs text-amber-300 cursor-pointer">
+                  Voir le détail complet en lecture seule
+                </summary>
+                <div className="mt-3">
+                  <GameRulesFields
+                    config={room.config}
+                    onChange={() => {}}
+                    readOnly
+                  />
+                </div>
+              </details>
+            </div>
+            {/* 1.8.0: seated at a table not started with a free seat: invite players online. */}
+            {room.viewerRole !== "spectator" && !room.game && room.count < room.capacity && (
+              <InviteList exclude={room.members.flatMap((m) => (m.profileId ? [m.profileId] : []))} />
+            )}
             <p className="text-sm text-slate-400">
               Reconnexion au même siège avec cet appareil. Conservation :{" "}
               {snapshot.retentionMinutes} minutes après la dernière activité. Ne

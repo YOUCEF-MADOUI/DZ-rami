@@ -34,7 +34,7 @@ import {
   type Store,
 } from "./store";
 import * as engine from "../core/engine";
-import { normalizeVariantConfig } from "../core/team-rules";
+import { chopMalusTotal, normalizeVariantConfig } from "../core/team-rules";
 import { enforceMode, isGameMode } from "../core/variants";
 import { projectPlayerView, projectSpectatorView } from "../core/public-view";
 import { drawVisualEvent } from "../../components/presentation/table-motion";
@@ -637,6 +637,7 @@ export class OnlineService {
                   : [],
               canUndoOpening:
                 !!member && state.turnState?.playerId === viewerId && engine.canTakeBackOpening(state),
+              myChopMalus: member && viewerId ? chopMalusTotal(state, viewerId) : 0,
               // 1.8.1: the carrés this viewer may return now (table only off turn: no hand data).
               returnableCarreIds:
                 member && state.phase === "playing"

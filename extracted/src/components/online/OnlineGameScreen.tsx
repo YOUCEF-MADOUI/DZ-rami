@@ -57,6 +57,7 @@ import FittedTable from "../FittedTable";
 import BasePile from "../BasePile";
 import ScoreBoard from "../ScoreBoard";
 import { DERNIERE_CARTE_REASON } from "@/game/core/variants";
+import { useSortLock } from "@/game/ui/use-sort-lock";
 import { discardButtonLabel, showRjButton } from "@/game/ui/discard-buttons";
 /** Same label the local screen shows for a chosen Joker slot. */
 function jokerPlacementLabel(placement: JokerPlacement): string {
@@ -131,6 +132,8 @@ export default function OnlineGameScreen({
     } catch {}
     return { order: [], locks: [] };
   });
+  // 1.8.5: 2-second press on « Trier »: the hand stays sorted.
+  const [sortLocked, toggleSortLock] = useSortLock();
   const [selected, setSelected] = useState<string[]>([]),
     [scores, setScores] = useState(false),
     [zoom, setZoom] = useState<Combination[] | null>(null),
@@ -148,13 +151,14 @@ export default function OnlineGameScreen({
     } catch {}
   }, [storageKey, view]);
   const byId = new Map(game.localHand.map((c) => [c.id, c]));
-  const cards = orderHand(game.localHand, view.order);
-  const selection = cards.filter((c) => selected.includes(c.id)),
-    selectedIds = selection.map((c) => c.id);
+  const ownOrder = orderHand(game.localHand, view.order);
   // A lock always holds a real combination (three cards or more).
   const locks = view.locks
     .map((ids) => ids.filter((id) => byId.has(id)))
     .filter((ids) => ids.length >= MIN_LOCK_SIZE);
+  const cards = sortLocked ? sortHand(ownOrder, locks) : ownOrder;
+  const selection = cards.filter((c) => selected.includes(c.id)),
+    selectedIds = selection.map((c) => c.id);
   const mine =
       !spectator &&
       game.currentPlayerId === game.viewerId &&
@@ -187,6 +191,8 @@ export default function OnlineGameScreen({
     selectionPlacements && selectionPlacements.length > 1
       ? selectionPlacements
       : null;
+  const sortOnce = () =>
+    setView((v) => ({ ...v, order: sortHand(cards, locks).map((c) => c.id) }));
   const placeAll = async () => {
     if (!multiPlacements || !canPlay) return;
     for (const placement of multiPlacements) {
@@ -827,7 +833,13 @@ export default function OnlineGameScreen({
             cards={cards}
             selectedCards={selectedIds}
             groups={detectHandGroupsWithJokers(cards)}
-            onSort={() => setView((v) => ({ ...v, order: sortHand(cards, locks).map((c) => c.id) }))}
+            onSort={sortOnce}
+            sortLocked={sortLocked}
+            onToggleSortLock={() => {
+              sortOnce();
+              toggleSortLock();
+            }}
+            malus={game.phase === "playing" ? game.myChopMalus : 0}
             onSelectCard={(id) =>
               setSelected((s) =>
                 s.includes(id) ? s.filter((i) => i !== id) : [...s, id],

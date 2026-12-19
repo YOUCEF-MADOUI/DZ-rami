@@ -18,7 +18,7 @@ import {
   getJokerCount, createFault,
   resolveJokerPlacement, applyJokerPlacement,
   getStableJokerPlacement, isTrueCarre, insertCardAtLogicalPosition,
-  isExplicitPlacementValid, canonicalizeCombination, refreshJokerMetadata, getJokerRepresentation,
+  isExplicitPlacementValid, calculateCombinationValue, canonicalizeCombination, refreshJokerMetadata, getJokerRepresentation,
 } from './validation';
 
 /**
@@ -430,7 +430,8 @@ function chopCardImpl(state: GameState): GameState {
   );
 
   const prevPlayerIndex = getPreviousSeatIndex(state, state.currentPlayerIndex);
-  const malus = chopMalus(state.config, currentPlayer.status !== 'not_opened');
+  // 1.8.5: the malus of an opened player waits until the card is played on the table.
+  const malus = currentPlayer.status === 'not_opened' ? chopMalus(state.config, false) : 0;
   const chopFaultId = malus > 0
     ? `chop:${state.roundNumber}:${currentPlayer.id}:${card.id}:${state.actionHistory.length}`
     : undefined;
@@ -439,9 +440,7 @@ function chopCardImpl(state: GameState): GameState {
     playerId: state.players[prevPlayerIndex].id,
     type: 'other_violation',
     penalty: malus,
-    description: currentPlayer.status === 'not_opened'
-      ? `Malus CHOP ouverture: +${malus}`
-      : `Malus CHOP joueur ouvert: +${malus}`,
+    description: `Malus CHOP ouverture: +${malus}`,
   }] : [];
   const action: TurnAction = {
     type: 'chop',
@@ -468,6 +467,38 @@ function chopCardImpl(state: GameState): GameState {
       actionsThisTurn: [...state.turnState!.actionsThisTurn, action],
     },
     actionHistory: [...state.actionHistory, action],
+  };
+}
+
+/**
+ * 1.8.5: an opened player chopped and now plays that card on a combination that
+ * was already on the table before his turn: the player who threw it gets the
+ * malus. A new combination (even extended the same turn) gives none. The same
+ * card of the other pack stands for the chopped one while that one is in hand.
+ */
+function chargeOpenedChop(before: GameState, after: GameState, combinationId: string, cardIds: string[]): GameState {
+  const turn = before.turnState;
+  if (after === before || !turn || !after.turnState || turn.drawSource !== 'chop' || !turn.drawnCard) return after;
+  if (turn.openedThisTurn || turn.chopPenaltyFaultId) return after;
+  const player = before.players[before.currentPlayerIndex];
+  if (player.status !== 'opened') return after;
+  const malus = chopMalus(before.config, true);
+  if (malus <= 0) return after;
+  if (turn.actionsThisTurn.some(action => action.type === 'place_combination' && action.data.comboId === combinationId)) return after;
+  const chopped = turn.drawnCard;
+  const inHand = player.hand.some(card => card.id === chopped.id);
+  if (!player.hand.some(card => cardIds.includes(card.id) && (card.id === chopped.id || (inHand && sameCardFace(card, chopped))))) return after;
+  const id = `chop:${before.roundNumber}:${player.id}:${chopped.id}:${before.actionHistory.length}`;
+  return {
+    ...after,
+    faults: [...after.faults, {
+      id,
+      playerId: before.players[getPreviousSeatIndex(before, before.currentPlayerIndex)].id,
+      type: 'other_violation',
+      penalty: malus,
+      description: `Malus CHOP joueur ouvert: +${malus}`,
+    }],
+    turnState: { ...after.turnState, chopPenaltyFaultId: id },
   };
 }
 
@@ -659,6 +690,44 @@ function confirmOpeningImpl(state: GameState): GameState {
 }
 
 /**
+ * 1.8.5: until the discard, every combination laid from the hand during the
+ * opening turn counts in the opening — also what comes after it was validated,
+ * and a carré already returned to the base. The SUITE follows.
+ */
+function refreshOpening(state: GameState): GameState {
+  const turn = state.turnState;
+  const undo = turn?.openingUndo;
+  if (!turn || !undo || !turn.openedThisTurn) return state;
+  const player = state.players.find(candidate => candidate.id === turn.playerId);
+  if (!player || player.status !== 'opened') return state;
+  let vierge = 0;
+  let total = 0;
+  for (const action of turn.actionsThisTurn) {
+    if (action.type !== 'place_combination') continue;
+    const id = action.data.comboId;
+    const returned = turn.actionsThisTurn.find(item => item.type === 'complete_carre' && item.data.combinationId === id);
+    const returnedIds = (returned?.data.cardIds ?? []) as string[];
+    const combo = state.tableCombinations.find(item => item.id === id) ?? (returned
+      ? { id: String(id), type: 'carre' as const, ownerId: player.id, cards: state.basePile.filter(card => returnedIds.includes(card.id)) }
+      : undefined);
+    if (!combo) continue;
+    const value = calculateCombinationValue(combo);
+    vierge += value.vierge;
+    total += value.total;
+  }
+  vierge = Math.max(vierge, player.openingValue ?? 0);
+  total = Math.max(total, player.openingTotal ?? 0);
+  if (vierge === player.openingValue && total === player.openingTotal) return state;
+  const movesSuite = !openingRequirements({ ...state, players: undo.players }, player.id).waived && initialSuite(state.config) !== 0;
+  return {
+    ...state,
+    players: state.players.map(p => p.id === player.id ? { ...p, openingValue: vierge, openingTotal: total } : p),
+    suite: movesSuite ? Math.max(state.suite, total + 1) : state.suite,
+    lastOpeningTotal: movesSuite ? total : state.lastOpeningTotal,
+  };
+}
+
+/**
  * 1.7.0: there is no « Valider l'ouverture » button any more. Playing on a
  * combination already on the table first opens with the draft (refused in solo
  * when the draft is insufficient). Returns null when the draft cannot open.
@@ -773,7 +842,7 @@ function addToCombinationImpl(
   const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
   if (!state) return input;
   const result = addToCombinationStep(state, cardId, combinationId, jokerExtension);
-  return result === state ? input : result;
+  return result === state ? input : refreshOpening(chargeOpenedChop(state, result, combinationId, [cardId]));
 }
 
 function addToCombinationStep(
@@ -879,7 +948,8 @@ function recoverJokerImpl(
   const state = input.turnState?.phase === 'playing' ? openDraftBeforeTablePlay(input, combinationId) : input;
   if (!state) return input;
   const result = recoverJokerStep(state, combinationId, replacementCardId);
-  return result === state ? input : result;
+  const cardIds = Array.isArray(replacementCardId) ? replacementCardId : [replacementCardId];
+  return result === state ? input : refreshOpening(chargeOpenedChop(state, result, combinationId, cardIds));
 }
 
 function recoverJokerStep(
@@ -1919,7 +1989,7 @@ export const startNewRound = observed('startNewRound', startNewRoundImpl);
 export const drawCard = observed('drawCard', drawCardImpl);
 export const chopCard = observed('chopCard', chopCardImpl);
 export const rejectChop = observed('rejectChop', rejectChopImpl);
-export const placeCombination = observed('placeCombination', placeCombinationImpl);
+export const placeCombination = observed('placeCombination', (...args: Parameters<typeof placeCombinationImpl>) => refreshOpening(placeCombinationImpl(...args)));
 export const confirmOpening = observed('confirmOpening', confirmOpeningImpl);
 export const takeBackCombinations = observed('takeBackCombinations', takeBackCombinationsImpl);
 export const addToCombination = observed('addToCombination', addToCombinationImpl);

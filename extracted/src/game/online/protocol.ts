@@ -70,6 +70,8 @@ export interface OnlineGame extends ReturnType<typeof projectPlayerView> {
   canUndoOpening?: boolean;
   /** 1.8.1: carrés this player may return to the base now, even off turn. */
   returnableCarreIds?: string[];
+  /** 1.8.5: CHOP malus waiting on this player this round, for him only. */
+  myChopMalus?: number;
   /** Same condition the local screen uses to explain a CHOP that must open. */
   chopMustOpen: boolean;
 }

@@ -6,6 +6,8 @@ import { GameCard, SUIT_SYMBOLS } from '@/game/core/types';
 import { DetectedGroup, getDragBlock, GROUP_COLORS, lockedSetExtensions, moveBlock } from '@/game/core/hand-groups';
 import { handLayout, insertionFromOffsets } from './presentation/hand-layout';
 import CardView from './CardView';
+import ChopMalusBadge from './ChopMalusBadge';
+import SortButton from './SortButton';
 interface Props {
   cards: GameCard[]; selectedCards: string[]; groups: DetectedGroup[];
   lockedSetForCard?: (cardId: string) => string[] | null;
@@ -16,6 +18,10 @@ interface Props {
   /** Merge an adjacent card into a locked combination (the little arrow). */
   onAddToLockedSet?: (cardId: string, setIds: string[]) => void;
   disabled?: boolean; /** 1.8.2: sorts the hand once (it stays manual afterwards). */ onSort: () => void;
+  /** 1.8.5: the sort stays on (2-second press on the sort button). */
+  sortLocked?: boolean; onToggleSortLock?: () => void;
+  /** 1.8.5: CHOP malus waiting on this player, shown left of the sort button. */
+  malus?: number;
   onReorder: (blockIds: string[], toIndex: number) => void;
   onCardDragStart?: (cardId: string) => void; onCardDragEnd?: () => void;
   onTouchDrop?: (cardId: string, clientX: number, clientY: number) => boolean;
@@ -26,7 +32,7 @@ interface Gesture {
   width:number; height:number; active:boolean; inHand:boolean; marginLeft:number;
 }
 export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,onUnlockSet,onLockGroup,
-  onSelectCard,onSelectGroup,onAddToLockedSet,disabled,onSort,onReorder,onCardDragStart,onCardDragEnd,onTouchDrop}:Props) {
+  onSelectCard,onSelectGroup,onAddToLockedSet,disabled,onSort,sortLocked=false,onToggleSortLock,malus=0,onReorder,onCardDragStart,onCardDragEnd,onTouchDrop}:Props) {
   const containerRef=useRef<HTMLDivElement>(null);
   const gesture=useRef<Gesture|null>(null);
   const suppressClick=useRef(false);
@@ -114,14 +120,17 @@ export default function PlayerHand({cards,selectedCards,groups,lockedSetForCard,
   };
   return <div className="hand-layout flex flex-col">
     <div className="hand-sortbar flex gap-1 px-2 py-1 bg-slate-900/30 border-b border-slate-700/50 items-center overflow-x-auto">
-      <button data-sort-rank title="Trier une fois : combinaisons verrouillées, Jokers, puis de A à 2" onClick={onSort} className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-slate-700 text-slate-100 active:bg-amber-500">🃏 Trier</button>
+      {malus>0&&<ChopMalusBadge malus={malus}/>}
+      <SortButton data-sort-rank locked={sortLocked} onSort={onSort} onToggleLock={onToggleSortLock} className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${sortLocked?'bg-amber-500 text-slate-900':'bg-slate-700 text-slate-100 active:bg-amber-500'}`}>{sortLocked?'🔒':'🃏'} Trier</SortButton>
       {groups.length>0&&<span className="text-[10px] text-green-400 ml-auto whitespace-nowrap">{groups.length} combinaison{groups.length>1?'s':''} détectée{groups.length>1?'s':''}</span>}
     </div>
     {/* Landscape phones: one sort button (the bar above is hidden there). */}
-    <button type="button" className="hand-sort-cycle" aria-label="Trier la main"
-      onClick={onSort}>
-      <span aria-hidden="true">⇅</span><span className="hand-sort-cycle-mode">Trier</span>
-    </button>
+    <div className="hand-sort-cell">
+      {malus>0&&<ChopMalusBadge malus={malus}/>}
+      <SortButton className="hand-sort-cycle" locked={sortLocked} onSort={onSort} onToggleLock={onToggleSortLock}>
+        <span aria-hidden="true">{sortLocked?'🔒':'⇅'}</span><span className="hand-sort-cycle-mode">Trier</span>
+      </SortButton>
+    </div>
     <div ref={containerRef} className="hand-fan relative"
       onPointerDownCapture={()=>{if(!gesture.current)suppressClick.current=false;}}
       onClickCapture={event=>{if(suppressClick.current&&event.detail!==0){event.stopPropagation();event.preventDefault();suppressClick.current=false;}}}
