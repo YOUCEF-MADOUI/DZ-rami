@@ -2,11 +2,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getAppChannel, onAppChannelChange, peekAppChannel } from "../online/app-channel";
 import type { OnlineChannel } from "../online/channel";
+import { alertPlayer } from "../audio/alerts";
 import type { ChatMessage, SocialNotice, SocialPerson, SocialView } from "../online/social-types";
 
+/** 1.8.4: a card at the top of the screen (NoticeCard). */
 export interface SocialToast {
   id: number;
+  kind: "chat" | "friend" | "info";
   text: string;
+  /** Emoji shown when no player is attached. */
+  icon?: string;
+  fromId?: string;
+  /** Messages of this player since the card appeared. */
+  count: number;
 }
 
 /** 1.8.0: one line of a conversation, kept in memory only. */
@@ -29,6 +37,11 @@ interface SocialContextValue {
   refresh: () => void;
   toasts: SocialToast[];
   dismissToast: (id: number) => void;
+  /** 1.8.4: shows a simple card. */
+  notify: (notice: { text: string; icon?: string }) => void;
+  /** 1.8.4: « Répondre »: the conversation the players panel must show. */
+  chatTarget: { id: string } | null;
+  askChat: (id: string | null) => void;
   /** 1.8.0 chat: conversations by player id (memory only, gone when the app closes). */
   threads: Record<string, ChatLine[]>;
   openId: string | null;
@@ -71,6 +84,18 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<SocialView | null>(null);
   const [toasts, setToasts] = useState<SocialToast[]>([]);
   const next = useRef(0);
+  const [chatTarget, setChatTarget] = useState<{ id: string } | null>(null);
+  const askChat = useCallback((id: string | null) => setChatTarget(id ? { id } : null), []);
+  /** One card per player and kind (the newer one replaces it), three at most. */
+  const show = useCallback((toast: Omit<SocialToast, "id">) => {
+    const id = ++next.current;
+    setToasts((list) => {
+      const same = toast.fromId ? list.find((t) => t.kind === toast.kind && t.fromId === toast.fromId) : undefined;
+      const count = toast.kind === "chat" && same ? same.count + toast.count : toast.count;
+      return [...list.filter((t) => t !== same).slice(-2), { ...toast, count, id }];
+    });
+  }, []);
+  const notify = useCallback((notice: { text: string; icon?: string }) => show({ kind: "info", count: 1, ...notice }), [show]);
   const channelRef = useRef<OnlineChannel | null>(null);
 
   const command = useCallback(async (body: Record<string, unknown>) => {
@@ -86,6 +111,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const openRef = useRef<string | null>(null);
   const readIds = useRef(new Set<string>());
+  const announced = useRef(new Set<string>());
 
   const markRead = useCallback(
     (ids: string[]) => {
@@ -112,6 +138,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       const open = incoming.filter((m) => m.from === openRef.current);
       const later = incoming.filter((m) => m.from !== openRef.current);
       if (open.length) markRead(open.map((m) => m.id));
+      // 1.8.4: a card and a sound, once per message (the view repeats them until read).
+      const fresh = later.filter((m) => !announced.current.has(m.id));
+      fresh.forEach((m) => announced.current.add(m.id));
+      for (const from of new Set(fresh.map((m) => m.from))) {
+        const mine = fresh.filter((m) => m.from === from);
+        show({ kind: "chat", fromId: from, text: mine[mine.length - 1].text, count: mine.length });
+      }
+      if (fresh.length) alertPlayer("message");
       if (later.length)
         setUnread((all) => {
           const next = { ...all };
@@ -119,7 +153,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           return next;
         });
     },
-    [markRead],
+    [markRead, show],
   );
 
   useEffect(() => {
@@ -207,8 +241,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           if (status === "open") refresh();
         }),
         channel.onSocial((notice) => {
+          if (notice.fromId && notice.fromAvatar !== undefined)
+            remember([{ id: notice.fromId, pseudo: notice.from, tag: notice.fromTag ?? "", avatar: notice.fromAvatar }]);
           if (notice.kind === "chat" && notice.message) {
-            if (notice.fromId) remember([{ id: notice.fromId, pseudo: notice.from, tag: notice.fromTag ?? "", avatar: notice.fromAvatar ?? 0 }]);
             receive([notice.message]);
             return;
           }
@@ -220,7 +255,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           }
           refresh();
           const text = noticeText(notice);
-          if (text) setToasts((list) => [...list.slice(-2), { id: ++next.current, text }]);
+          if (!text) return;
+          const request = notice.kind === "friendRequest";
+          show({ kind: request ? "friend" : "info", text, fromId: notice.fromId, icon: request ? "👤" : "🔔", count: 1 });
+          alertPlayer(request ? "friend" : "soft");
         }),
       ];
       if (channel.currentStatus() === "open") refresh();
@@ -233,12 +271,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       offs.forEach((off) => off());
       offChange();
     };
-  }, [refresh, receive, remember]);
+  }, [refresh, receive, remember, show]);
 
   const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
   const value = useMemo(
-    () => ({ view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people }),
-    [view, command, refresh, toasts, dismissToast, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people],
+    () => ({ view, command, refresh, toasts, dismissToast, notify, chatTarget, askChat, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people }),
+    [view, command, refresh, toasts, dismissToast, notify, chatTarget, askChat, threads, openId, openThread, sendMessage, unreadCount, photoOf, counts, people],
   );
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }

@@ -697,7 +697,7 @@ test('Previous-turn accusation is available before draw and remains bound to the
 
   const report = reportFault(completed, 'player-0', 'player-1', 'playable_discard');
   assert(report.valid && report.state.phase === 'round_end', 'A genuinely playable previous discard is recognized');
-  assert(report.state.roundResults.at(-1)?.scores['player-1'] === 110, 'The valid accusation applies one configured fault penalty, not a duplicate');
+  assert(report.state.roundResults.at(-1)?.scores['player-1'] === 100, 'The valid accusation costs one configured fault penalty, without the cards left (1.8.4)');
 
   // 1.8.1: once the next player has drawn (or chopped), the playable discard is no longer reportable.
   const afterDraw = drawCard(completed);
@@ -940,7 +940,7 @@ test('Carré non récupéré penalty follows the configured detenteur/completeur
   assert(completerTurnEnd.currentPlayerIndex === 0, 'The next player receives the completer action snapshot');
   const result = reportFault(completerTurnEnd, 'player-0', 'player-1', 'carre_not_recovered');
   assert(result.valid && result.state.phase === 'round_end', 'With completeur mode, the completer is responsible');
-  assert(result.state.roundResults.at(-1)?.scores['player-1'] === 160, 'The configured 150-point penalty is itemized on top of one remaining card');
+  assert(result.state.roundResults.at(-1)?.scores['player-1'] === 150, 'The configured 150-point penalty alone, without the card left (1.8.4)');
 
   const detenteurBase = playingState({ playerCount: 2, carreResponsable: 'detenteur' }, [[], [spade, extra, reserve]]);
   const detenteurState: GameState = {

@@ -288,7 +288,9 @@ function App() {
           notifications={<NotificationToggle />}
         />
       )}
-      <SocialOverlay onJoin={(roomId) => { setPendingStart(null); setInviteRoom(roomId); setScreen('online'); }} />
+      <SocialOverlay
+        onReply={() => (screen === 'game' || (screen === 'online' && onlineInGame) ? setGamePanelOpen(true) : setPanelOpen(true))}
+        onJoin={(roomId) => { setPendingStart(null); setInviteRoom(roomId); setScreen('online'); }} />
       <PseudoGate />
       <StartupTutorial key={tutorialKey} />
       {/* Portrait only: the bottom of the screen is the banner slot. */}

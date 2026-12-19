@@ -1,5 +1,5 @@
 import { chopMalus, enforceMode, initialSuite, viergeThreshold, RAMI_DIRECT_REFUSAL } from './variants';
-import { normalizeVariantConfig, isTeamMode, isChopMalus, openingRequirements, isDiscardPlayable, calculateTeamScores, calculateTeamFaultScores, settleTeamScores, teamOf } from './team-rules';
+import { normalizeVariantConfig, isTeamMode, isChopMalus, openingRequirements, isDiscardPlayable, calculateTeamScores, settleTeamScores, teamOf, TEAM_IDS } from './team-rules';
 // =====================================================
 // GAME ENGINE - Core game loop and state management
 // =====================================================
@@ -1456,9 +1456,7 @@ function reportFaultImpl(
       reports: [...state.reports, { ...record, confirmed: true }],
       actionHistory: [...state.actionHistory, action],
     };
-    const roundResult = isTeamMode(state.config)
-      ? calculateTeamFaultScores(stateWithFault, accuserId, accusedId)
-      : calculateRoundScores(stateWithFault, accuserId, 'RS');
+    const roundResult = calculateFaultScores(stateWithFault, accused, fault);
     const finalPlayers = stateWithFault.players.map(p => {
       const roundScore = roundResult.scores[p.id] || 0;
       return { ...p, score: p.score + roundScore, roundScores: [...p.roundScores, roundScore] };
@@ -1487,6 +1485,25 @@ function reportFaultImpl(
     message: verdict === undefined
       ? `Contrôle effectué : ${accused.name} n'a pas commis « ${label} ». Aucune pénalité.`
       : `Faute refusée par le vote : ${accused.name} — ${label}. Aucune pénalité.`,
+  };
+}
+
+/**
+ * 1.8.4 (2 contre 2 since 1.8.3): a reported fault ends the round and costs its
+ * author, or his team, that penalty only. Nobody goes out: no winner, no cards
+ * counted, no malus, everybody else at 0.
+ */
+function calculateFaultScores(state: GameState, accused: Player, fault: Fault): RoundResult {
+  const teams = isTeamMode(state.config);
+  const guilty = teams ? teamOf(accused) : accused.id;
+  const keys: string[] = teams ? [...TEAM_IDS] : state.players.map(player => player.id);
+  return {
+    winnerId: null,
+    endType: 'fault',
+    scores: Object.fromEntries(keys.map(key => [key, key === guilty ? fault.penalty : 0])),
+    scoreBreakdown: Object.fromEntries(keys.map(key => [key, key === guilty ? [{ label: fault.description, points: fault.penalty }] : []])),
+    ...(teams ? { teamScoreVersion: 2 } : {}),
+    faults: [...state.faults],
   };
 }
 

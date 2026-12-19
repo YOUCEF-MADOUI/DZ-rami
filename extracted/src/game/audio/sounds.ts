@@ -4,8 +4,14 @@
  * with Web Audio: preloaded once, unlocked on the player's first touch (a
  * browser rule), silent when the player switched sound off.
  */
-export type SoundName = 'deal' | 'draw' | 'discard' | 'turn' | 'round' | 'victory';
-const NAMES: SoundName[] = ['deal', 'draw', 'discard', 'turn', 'round', 'victory'];
+export type SoundName =
+  | 'deal' | 'draw' | 'discard' | 'turn' | 'round' | 'victory'
+  // 1.8.4 notifications, drawn by scripts/make-notification-sounds.mjs (no licence needed).
+  | 'message' | 'friend' | 'invite' | 'alert' | 'vote' | 'soft';
+const FILES: Record<SoundName, string> = {
+  deal: 'deal.ogg', draw: 'draw.ogg', discard: 'discard.ogg', turn: 'turn.ogg', round: 'round.ogg', victory: 'victory.ogg',
+  message: 'message.wav', friend: 'friend.wav', invite: 'invite.wav', alert: 'alert.wav', vote: 'vote.wav', soft: 'soft.wav',
+};
 const KEY = 'dz-rami:sound';
 
 export function soundOn(): boolean {
@@ -46,8 +52,8 @@ function audio(): AudioContext | null {
 function preload(ctx: AudioContext) {
   if (loading) return;
   loading = true;
-  for (const name of NAMES)
-    fetch(`/sounds/${name}.ogg`)
+  for (const [name, file] of Object.entries(FILES) as [SoundName, string][])
+    fetch(`/sounds/${file}`)
       .then(r => r.arrayBuffer())
       .then(data => ctx.decodeAudioData(data))
       .then(buffer => buffers.set(name, buffer))
@@ -78,7 +84,12 @@ export function playSound(name: SoundName, volume: number): void {
   if (testPlayer) return testPlayer(name, volume);
   const ctx = context;
   const buffer = buffers.get(name);
-  if (!ctx || !buffer || ctx.state !== 'running') return;
+  if (!ctx || !buffer) return;
+  if (ctx.state !== 'running') {
+    // Suspended by the phone in the background: ready again for the next sound.
+    void ctx.resume().catch(() => {});
+    return;
+  }
   const source = ctx.createBufferSource();
   const gain = ctx.createGain();
   gain.gain.value = volume;

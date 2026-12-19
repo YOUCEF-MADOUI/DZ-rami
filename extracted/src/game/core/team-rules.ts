@@ -55,20 +55,6 @@ export function calculateTeamScores(state: GameState,winnerId: string|null,endTy
   }
   return {winnerId,endType,scores,scoreBreakdown,teamScoreVersion:2,faults:endType==='null_round'?[]:[...state.faults]};
 }
-/**
- * 1.8.3: a confirmed fault ends the round. The team at fault takes the penalty
- * only (no cards left, no unopened player); the other team wins the round.
- */
-export function calculateTeamFaultScores(state: GameState,accuserId: string,accusedId: string):RoundResult {
-  const guilty=teamOfPlayer(state,accusedId);
-  const winnerId=teamOfPlayer(state,accuserId)===guilty?state.players.find(p=>teamOf(p)!==guilty)!.id:accuserId;
-  const scores:Record<string,number>={};const scoreBreakdown:Record<string,ScoreBreakdownItem[]>={};
-  for(const team of TEAM_IDS){
-    const items=state.faults.filter(f=>teamOfPlayer(state,f.playerId)===team&&!isChopMalus(f)).map(f=>({label:f.description,points:f.penalty}));
-    scores[team]=items.reduce((sum,item)=>sum+item.points,0);scoreBreakdown[team]=items;
-  }
-  return {winnerId,endType:'RS',scores,scoreBreakdown,teamScoreVersion:2,faults:[...state.faults]};
-}
 /** Recompute from the round ledger; repeated rejected actions cannot double-count a round. */
 export function settleTeamScores(state: GameState): GameState {
   if(!isTeamMode(state.config))return state;

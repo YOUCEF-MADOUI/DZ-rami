@@ -30,15 +30,16 @@ describe('2 contre 2: score of a fault (1.8.3)', () => {
     expect(state.players.map(p => p.score)).toEqual([0, 100, 0, 100]);
   });
 
-  it('reported by the partner: the same team pays, the other one wins the round', () => {
+  it('reported by the partner: the same team pays', () => {
     const { state } = reportFault(afterDiscard(true), 'player-3', 'player-1', 'playable_discard');
     expect(teams(state)).toEqual([0, 100]);
-    expect(['player-0', 'player-2']).toContain(state.roundResults[0].winnerId);
   });
 
-  it('other modes still count the cards', () => {
-    const { state } = reportFault(afterDiscard(true, 'classic'), 'player-0', 'player-1', 'playable_discard');
-    expect(state.players.map(p => p.score)).toEqual([0, 120, 10, 10]);
+  it('nobody wins a round ended by a fault (1.8.4)', () => {
+    for (const variant of ['teams', 'classic'] as const) {
+      const { state } = reportFault(afterDiscard(true, variant), 'player-0', 'player-1', 'playable_discard');
+      expect(state.roundResults[0]).toMatchObject({ winnerId: null, endType: 'fault' });
+    }
   });
 
   it('a CHOP malus never counts in 2 contre 2', () => {
@@ -70,5 +71,29 @@ describe('fault decided by vote (1.8.3)', () => {
     const base = afterDiscard(false);
     const drawn = { ...base, turnState: { ...base.turnState!, hasDrawn: true } };
     expect(reportFaultByVote(drawn, 'player-0', 'player-1', 'playable_discard', true).state).toBe(drawn);
+  });
+});
+
+describe('every player for himself: score of a fault (1.8.4)', () => {
+  const classic = (playable: boolean, status: 'opened' | 'not_opened' = 'opened'): GameState => {
+    const base = afterDiscard(playable, 'classic');
+    const malus: Fault = { id: 'chop:1:player-2:x:0', playerId: 'player-2', type: 'other_violation', penalty: 50, description: 'Malus CHOP' };
+    return { ...base, faults: [malus], players: base.players.map(p => (p.id === 'player-1' ? p : { ...p, status })) };
+  };
+  const scores = (state: GameState) => state.players.map(p => p.score);
+
+  it.each(['opened', 'not_opened'] as const)('only the player at fault pays, 100, whatever is left in hand (others %s)', status => {
+    expect(scores(reportFaultByVote(classic(false, status), 'player-0', 'player-1', 'playable_discard', true).state)).toEqual([0, 100, 0, 0]);
+    const checked = reportFault(classic(true, status), 'player-0', 'player-1', 'playable_discard').state;
+    expect(scores(checked)).toEqual([0, 100, 0, 0]);
+    expect(checked.roundResults[0].scoreBreakdown!['player-1']).toHaveLength(1);
+    expect(checked.roundResults[0].scoreBreakdown!['player-2']).toEqual([]);
+  });
+
+  it('a fault worth 200 costs 200', () => {
+    const base = classic(false);
+    const double = { ...base, config: { ...base.config, faultePenalty: 200 } };
+    const { state } = reportFaultByVote(double, 'player-0', 'player-1', 'invalid_combination', true);
+    expect(scores(state)).toEqual([0, 200, 0, 0]);
   });
 });

@@ -52,7 +52,7 @@ export default function PlayersPanel({
   onCreateTable?: () => void;
   notifications?: ReactNode;
 }) {
-  const { view, command, threads, unreadCount, counts, people } = useSocial();
+  const { view, command, threads, unreadCount, counts, people, chatTarget, askChat } = useSocial();
   const [ownOpen, setOwnOpen] = useState(() => !inGame && !readFolded());
   const open = expanded ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -69,6 +69,16 @@ export default function PlayersPanel({
 
   const [tab, setTab] = useState<Tab>("liste");
   const [chatWith, setChatWith] = useState<string | null>(null);
+  // 1.8.4: « Répondre » on a message card opens that conversation.
+  const [shownTarget, setShownTarget] = useState<{ id: string } | null>(null);
+  if (chatTarget && chatTarget !== shownTarget) {
+    setShownTarget(chatTarget);
+    setTab("messages");
+    setChatWith(chatTarget.id);
+  }
+  useEffect(() => {
+    if (chatTarget) askChat(null);
+  }, [chatTarget, askChat]);
   const [friendsFolded, setFriendsFolded] = useState(false);
   const [search, setSearch] = useState("");
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -193,8 +203,13 @@ export default function PlayersPanel({
           {counts.strangersOnline}
         </span>
         {unreadCount() > 0 && (
-          <span data-count-unread title="Messages non lus" className="rounded-full bg-red-600 px-1.5 text-xs font-bold">
+          <span data-count-unread title="Messages non lus" className="unread-badge">
             💬 {unreadCount()}
+          </span>
+        )}
+        {view.requestsIn.length > 0 && (
+          <span data-count-requests title="Demandes d'ami" className="unread-badge">
+            👤 {view.requestsIn.length}
           </span>
         )}
         <span aria-hidden="true" className="text-slate-300">

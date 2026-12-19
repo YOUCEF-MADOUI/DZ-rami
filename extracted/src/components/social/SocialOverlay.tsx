@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import { useSocial } from "@/game/social/SocialProvider";
 import RoomRulesSummary from "@/components/online/RoomRulesSummary";
+import { alertPlayer } from "@/game/audio/alerts";
+import { NOTICE_STACK_ID } from "@/components/NoticePortal";
+import NoticeCard from "./NoticeCard";
 import { MODE_LABEL } from "@/game/core/variants";
 
 /**
@@ -9,8 +12,8 @@ import { MODE_LABEL } from "@/game/core/variants";
  * (solo game included). Accepting hands the table id to the page, which opens
  * the online lobby and joins it.
  */
-export default function SocialOverlay({ onJoin }: { onJoin: (roomId: string) => void }) {
-  const { view, command, refresh, toasts, dismissToast } = useSocial();
+export default function SocialOverlay({ onJoin, onReply }: { onJoin: (roomId: string) => void; /** 1.8.4: opens the players panel on the conversation. */ onReply?: () => void }) {
+  const { view, command, refresh, toasts } = useSocial();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const invite = view?.invites[0];
@@ -22,11 +25,14 @@ export default function SocialOverlay({ onJoin }: { onJoin: (roomId: string) => 
     return () => window.clearTimeout(timer);
   }, [invite, refresh]);
 
+  // 1.8.4: the invitation rings, and once more if it is still waiting.
+  const inviteId = invite?.id;
   useEffect(() => {
-    if (!toasts.length) return;
-    const timer = window.setTimeout(() => dismissToast(toasts[0].id), 5000);
-    return () => window.clearTimeout(timer);
-  }, [toasts, dismissToast]);
+    if (!inviteId) return;
+    alertPlayer("invite");
+    const again = window.setTimeout(() => alertPlayer("invite"), 4000);
+    return () => window.clearTimeout(again);
+  }, [inviteId]);
 
   const answer = async (accept: boolean) => {
     if (!invite) return;
@@ -86,11 +92,9 @@ export default function SocialOverlay({ onJoin }: { onJoin: (roomId: string) => 
           {error}
         </p>
       )}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-2 z-[56] flex flex-col items-center gap-1">
+      <div id={NOTICE_STACK_ID} aria-live="polite" className="notice-stack">
         {toasts.map((t) => (
-          <p key={t.id} data-social-toast className="pointer-events-auto rounded-lg bg-slate-800 px-3 py-2 text-sm text-white shadow" onClick={() => dismissToast(t.id)}>
-            {t.text}
-          </p>
+          <NoticeCard key={t.id} toast={t} onReply={onReply} />
         ))}
       </div>
     </>

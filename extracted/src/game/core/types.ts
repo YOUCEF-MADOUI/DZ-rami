@@ -257,6 +257,7 @@ export interface CompletedTurnActionSnapshot {
 export type RoundEndType =
   | 'RS'            // A player went out normally
   | 'RJ'            // A player went out by discarding a visible Joker
+  | 'fault'         // 1.8.4: ended by a confirmed fault: no winner, only its author (or team) pays
   | 'null_round'    // Nobody opened: genuine draw, everyone at 0
   | 'cycles';       // Available draw cycles exhausted: remaining cards are counted
 

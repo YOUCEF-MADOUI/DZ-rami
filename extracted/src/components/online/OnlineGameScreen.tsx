@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
 import FaultVote from "./FaultVote";
-import HandSharing from "./HandSharing";
+import HandSharing, { askablePlayers } from "./HandSharing";
 import AbsentCountdown from "./AbsentCountdown";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
 import { useRoundAdBreak } from "@/game/ads/round-ad";
@@ -480,7 +480,7 @@ export default function OnlineGameScreen({
       })}
       {game.phase === "round_end" && (
         <div className="local-player-summary px-3 py-1 bg-slate-900/50 text-[10px] text-slate-400">
-          <span>Manche terminée — {room.name}</span>
+          <span>{game.roundResults.at(-1)?.endType === "fault" ? "⚖️ Manche arrêtée : faute" : "Manche terminée"} — {room.name}</span>
           {!spectator && (
             <button
               data-ready-next
@@ -566,6 +566,18 @@ export default function OnlineGameScreen({
                       {voice?.playerMuted(p.id) && <span data-voice-muted aria-label="voix coupée">🔇</span>}
                       {p.status === "opened" ? "✓" : ""}
                     </button>
+                    {spectator && room.handView?.playerId !== p.id && askablePlayers(room).some((m) => m.playerId === p.id) && (
+                      <button
+                        type="button"
+                        data-seat-ask-hand={p.id}
+                        disabled={disabled}
+                        aria-label={`Demander à voir la main de ${p.name}`}
+                        className="seat-ask-hand"
+                        onClick={() => void act({ type: "askHand", playerId: p.id })}
+                      >
+                        👁 Voir
+                      </button>
+                    )}
                     {!p.isAI && p.id !== room.viewerId && (
                       <SeatAddFriend profileId={room.members.find((x) => x.playerId === p.id)?.profileId} name={p.name} />
                     )}

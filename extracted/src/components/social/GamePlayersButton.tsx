@@ -9,7 +9,8 @@ import { useOptionalSocial } from '@/game/social/SocialProvider';
 export default function GamePlayersButton({ onOpen }: { onOpen: () => void }) {
   const social = useOptionalSocial();
   if (!social?.view?.me) return null;
-  const unread = social.unreadCount();
+  // 1.8.4: friend requests count too.
+  const unread = social.unreadCount() + social.view.requestsIn.length;
   return (
     <button
       type="button"
@@ -23,7 +24,7 @@ export default function GamePlayersButton({ onOpen }: { onOpen: () => void }) {
         {social.counts.friendsOnline}
       </span>
       {unread > 0 && (
-        <span data-side-players-unread title="Messages non lus" className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px]">
+        <span data-side-players-unread title="Messages et demandes" className="unread-badge absolute -right-2 -top-2">
           {unread}
         </span>
       )}

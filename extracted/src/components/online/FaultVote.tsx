@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { REPORTABLE_FAULTS } from "@/game/core/engine";
 import type { OnlineAction, RoomView } from "@/game/online/protocol";
+import { useAlertOnNew } from "@/game/audio/alerts";
+import NoticePortal from "../NoticePortal";
 import AbsentCountdown from "./AbsentCountdown";
 
 interface Props {
@@ -24,9 +26,11 @@ export default function FaultVote({ room, disabled, send }: Props) {
     return () => clearTimeout(timer);
   }, [resultId]);
   const name = (id: string) => room.members.find((m) => m.playerId === id)?.name ?? "Joueur";
+  useAlertOnNew(vote?.id, "vote");
   if (vote) {
     const cast = (yes: boolean) => void send({ type: "voteFault", voteId: vote.id, yes });
     return (
+      <NoticePortal>
       <div data-fault-vote role="dialog" aria-label="Vote sur une faute" className="fault-vote">
         <p className="text-sm font-bold text-amber-300">
           ⚖️ {name(vote.accuserId)} signale {vote.accusedId === room.viewerId ? "une faute contre toi" : `une faute de ${name(vote.accusedId)}`}
@@ -48,13 +52,16 @@ export default function FaultVote({ room, disabled, send }: Props) {
           {vote.yes + vote.no} / {vote.voters} votes · <AbsentCountdown leftMs={vote.leftMs} /> · partie en pause
         </p>
       </div>
+      </NoticePortal>
     );
   }
   if (!result || closed === result.id) return null;
   return (
+    <NoticePortal>
     <div data-fault-result role="status" className="fault-vote">
       <p className={`text-sm font-bold ${result.confirmed ? "text-red-300" : "text-emerald-300"}`}>{result.text}</p>
       <p className="text-xs text-slate-300">Oui : {result.yes} · Non : {result.no}</p>
     </div>
+    </NoticePortal>
   );
 }

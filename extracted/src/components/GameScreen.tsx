@@ -582,6 +582,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
           <div className="bg-slate-800 rounded-2xl p-5 w-full max-w-sm space-y-3 fade-in overflow-y-auto max-h-[90vh]">
             <h2 className="text-xl font-bold text-amber-400 text-center">
               {gameState.phase === 'game_end' ? '🏁 Fin de partie' : roundResult?.endType === 'null_round' ? '🔄 Manche Nulle'
+                : roundResult?.endType === 'fault' ? '⚖️ Manche arrêtée : faute'
                 : roundResult?.endType === 'cycles' ? '⏱️ Fin des tours disponibles'
                 : '🏆 Fin de Manche'}
             </h2>

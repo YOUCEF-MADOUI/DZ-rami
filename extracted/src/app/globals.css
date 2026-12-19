@@ -818,10 +818,41 @@ body {
   [data-native] .game-layout .public-play-area { inset:52px 8px 8px; }
 }
 
-/* 1.8.3: vote on a fault. A card at the top, so the melds and the discard stay visible. */
-.fault-vote {
-  position:fixed; z-index:43; top:calc(env(safe-area-inset-top, 0px) + 44px); left:50%; transform:translateX(-50%);
-  width:min(22rem, calc(100vw - 24px)); padding:10px 14px; border:2px solid #f59e0b; border-radius:14px;
-  background:#0f172af2; box-shadow:0 10px 30px #0009; text-align:center;
+/* 1.8.4: one stack of cards at the top: vote on a fault, then the hand asked by a
+   spectator, then messages and friends. Nothing overlaps; the table stays visible. */
+.notice-stack {
+  position:fixed; z-index:56; top:calc(env(safe-area-inset-top, 0px) + 44px); left:0; right:0; padding:0 12px;
+  display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none;
 }
-@media (orientation: landscape) and (max-height: 500px) { .fault-vote { top:8px; padding:6px 12px; } }
+.fault-vote, .notice-card {
+  pointer-events:auto; width:100%; max-width:22rem; padding:10px 12px; border:2px solid #f59e0b; border-radius:14px;
+  background:#0f172a; color:#fff; box-shadow:0 10px 30px #000b; animation:notice-in .28s cubic-bezier(.2,.9,.3,1), notice-ring 1s ease-out .28s 2;
+}
+.fault-vote { order:-2; text-align:center; --ring:#f59e0b; }
+.notice-card { display:flex; flex-direction:column; gap:8px; --ring:#f59e0b; }
+.notice-card[data-kind="hand"] { order:-1; }
+.notice-card[data-kind="chat"] { border-color:#38bdf8; --ring:#38bdf8; }
+.notice-card[data-kind="friend"] { border-color:#34d399; --ring:#34d399; }
+.notice-row { display:flex; align-items:center; gap:10px; }
+.notice-icon { display:flex; flex:0 0 auto; align-items:center; justify-content:center; width:40px; height:40px; border-radius:999px; background:#1e293b; font-size:20px; }
+.notice-message { font-size:15px; line-height:1.3; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.notice-close { flex:0 0 auto; width:44px; height:44px; margin:-6px -8px -6px 0; color:#cbd5e1; font-size:16px; }
+.notice-button { flex:1 1 0; min-height:44px; padding:8px 12px; font-size:14px; }
+@keyframes notice-in { from { opacity:0; transform:translateY(-24px); } }
+@keyframes notice-ring { from { outline:0 solid var(--ring); } to { outline:14px solid transparent; } }
+
+/* Unread messages and friend requests: a badge that moves until it is opened. */
+.unread-badge {
+  display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:22px; padding:0 6px; border-radius:999px;
+  background:#dc2626; color:#fff; font-size:12px; font-weight:800; line-height:1; box-shadow:0 0 0 2px #0f172a; animation:badge-beat 1.6s ease-in-out infinite;
+}
+@keyframes badge-beat { 0%, 60%, 100% { transform:scale(1); } 30% { transform:scale(1.2); } }
+/* A spectator asks for a hand from the seat itself. */
+.seat-ask-hand { min-height:32px; padding:2px 8px; border-radius:8px; background:#0369a1; color:#fff; font-size:11px; font-weight:700; white-space:nowrap; }
+.seat-ask-hand:disabled { opacity:.5; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .notice-stack { top:8px; }
+  .fault-vote { padding:6px 12px; }
+  .notice-card { max-width:30rem; padding:8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .fault-vote, .notice-card, .unread-badge { animation:none; } }

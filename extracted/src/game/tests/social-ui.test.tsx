@@ -145,6 +145,6 @@ describe('invite dialog (1.7.0)', () => {
     await flush();
     act(() => channel.social.forEach((cb) => cb({ kind: 'friendAccepted', from: 'Lyes' })));
     await flush();
-    expect(document.querySelector('[data-social-toast]')!.textContent).toBe("Lyes a accepté ta demande d'ami.");
+    expect(document.querySelector('[data-social-toast]')!.textContent).toContain("Lyes a accepté ta demande d'ami.");
   });
 });

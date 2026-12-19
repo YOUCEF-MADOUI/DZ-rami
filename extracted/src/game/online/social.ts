@@ -93,6 +93,9 @@ export interface SocialEvent {
   readIds?: string[];
 }
 
+/** 1.8.4: who sent it, so the receiver's card shows his avatar and can answer. */
+const signature = (me: Profile) => ({ from: me.pseudo, fromId: me.id, fromTag: me.tag, fromAvatar: me.avatar });
+
 const DAY = 86_400_000;
 const FORGET_AFTER = 180 * DAY;
 const MAX_FRIENDS = 200;
@@ -445,7 +448,7 @@ export class SocialService {
       this.befriend(me, other);
       this.write(me);
       this.write(other);
-      return [{ to: other.id, kind: "friendAccepted", from: me.pseudo, push: true }];
+      return [{ to: other.id, kind: "friendAccepted", ...signature(me), push: true }];
     }
     if (me.requestsOut.includes(other.id)) fail(`Demande déjà envoyée à ${other.pseudo}.`, 409);
     if (me.friends.length >= MAX_FRIENDS || other.friends.length >= MAX_FRIENDS) fail("Liste d'amis pleine (200 au plus).", 409);
@@ -460,7 +463,7 @@ export class SocialService {
     other.requestsIn.push(me.id);
     this.write(me);
     this.write(other);
-    return [{ to: other.id, kind: "friendRequest", from: me.pseudo, push: true }];
+    return [{ to: other.id, kind: "friendRequest", ...signature(me), push: true }];
   }
 
   answerRequest(identity: string | undefined, fromId: unknown, accept: unknown): SocialEvent[] {
@@ -476,7 +479,7 @@ export class SocialService {
     }
     this.write(me);
     this.write(other);
-    return accept === true ? [{ to: other.id, kind: "friendAccepted", from: me.pseudo, push: true }] : [];
+    return accept === true ? [{ to: other.id, kind: "friendAccepted", ...signature(me), push: true }] : [];
   }
 
   cancelRequest(identity: string | undefined, toId: unknown) {
@@ -546,7 +549,7 @@ export class SocialService {
     if (!invite || invite.to !== me.id) return fail("Invitation expirée.", 410, "invite_expired");
     this.invites.delete(invite.id);
     const events: SocialEvent[] = this.profiles.has(invite.from)
-      ? [{ to: invite.from, kind: "inviteAnswered", from: me.pseudo, push: false, accepted: accept === true, roomName: invite.roomName }]
+      ? [{ to: invite.from, kind: "inviteAnswered", ...signature(me), push: false, accepted: accept === true, roomName: invite.roomName }]
       : [];
     if (accept !== true) return { events };
     this.grants.set(`${me.idh}:${invite.roomId}`, this.now() + INVITE_MS);
@@ -625,7 +628,7 @@ export class SocialService {
     if (!friend && this.muted(me.id)) fail("Tu ne peux plus écrire aux inconnus pour le moment.", 403);
     if (!friend && presence(target.id) === "offline") fail("Ce joueur n'est plus en ligne.", 409);
     const message = this.chat.send(me.id, target.id, text);
-    return [{ to: target.id, kind: "chat", from: me.pseudo, fromId: me.id, fromTag: me.tag, fromAvatar: me.avatar, message, push: friend }];
+    return [{ to: target.id, kind: "chat", ...signature(me), message, push: friend }];
   }
 
   /** Read receipt: deletes the caller's listed messages and tells each sender. */
