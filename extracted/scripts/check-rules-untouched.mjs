@@ -5,7 +5,9 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: 3284edc, 1.8.3, last rule change: in 2v2 a fault costs its team 100 / 200 once,
+ * Base: 42aabc3, 1.8.4, last rule change: a confirmed fault costs only its author (100 / 200),
+ * everybody else scores 0 and nobody gets an RS.
+ * Before: 3284edc, 1.8.3: in 2v2 a fault costs its team 100 / 200 once,
  * without any CHOP malus; a reported fault can be decided by a vote of the table;
  * a spectator may see the hand of a player who agrees; closing an old table no
  * longer releases players who are at another one.
@@ -29,7 +31,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "3284edc";
+const base = process.argv[2] || "42aabc3";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
