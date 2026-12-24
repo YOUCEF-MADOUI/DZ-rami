@@ -51,6 +51,8 @@ interface Peer {
 
 /** No link after this delay: the voice is unavailable with that player (then retried). */
 export const CONNECT_TIMEOUT_MS = 20_000;
+/** The relay list is asked again for a connection opened this long after (the server allows 5 requests a minute). */
+export const ICE_REFRESH_MS = 20_000;
 /** Retry delays after a failure: 5 s, 10 s, 20 s, then every 60 s. */
 const RETRY_MS = [5_000, 10_000, 20_000, 60_000];
 export const MIC_CONSTRAINTS: MediaStreamConstraints = {
@@ -89,6 +91,7 @@ export class VoiceMesh {
   /** Counts camera() calls, so only the latest one keeps the camera it opens. */
   private camCall = 0;
   private ice: Promise<RTCIceServer[]> | null = null;
+  private iceAt = 0;
   private muted = false;
   /** 1.8.1: players muted one by one (kept across reconnections and the global switch). */
   private mutedPlayers = new Set<string>();
@@ -96,7 +99,10 @@ export class VoiceMesh {
 
   constructor(private deps: VoiceDeps) {}
 
+  /** 1.8.6: a retry asks for the relay again (it may have been refused, or its 1 h pass has expired). */
   private servers() {
+    if (this.ice && Date.now() - this.iceAt >= ICE_REFRESH_MS) this.ice = null;
+    if (!this.ice) this.iceAt = Date.now();
     this.ice ??= this.deps.iceServers().catch(() => [{ urls: "stun:stun.cloudflare.com:3478" }]);
     return this.ice;
   }

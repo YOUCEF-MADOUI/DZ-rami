@@ -59,6 +59,7 @@ export default function RoomRulesSummary({ config, faultDecision }: { config: Ga
         {faultDecision && (
           <li data-fault-decision>Fautes signalées : {faultDecision === "vote" ? "décidées par vote" : "vérifiées par le jeu"}</li>
         )}
+        <li data-discard-rule>Cartes de la défausse : {config.defausseVisible === false ? "seule la dernière est visible" : "toutes visibles"}</li>
         <li>
           Cycles max : {config.maxCycles} · limite de points :{" "}
           {config.targetScore ?? 0}

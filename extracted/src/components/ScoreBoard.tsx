@@ -1,13 +1,18 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { ScoreState, scoreEntries, winnerScoreId } from '@/game/core/team-rules';
 
 interface Props {
   onBack: () => void;
   gameState?: ScoreState | null;
+  /** 1.8.6: correction of the last round (host of an online table). */
+  children?: ReactNode;
 }
 
-export default function ScoreBoard({ onBack, gameState }: Props) {
+const signed = (points: number) => (points < 0 ? `−${-points}` : `+${points}`);
+
+export default function ScoreBoard({ onBack, gameState, children }: Props) {
   if (!gameState || gameState.players.length === 0) {
     return (
       <div className="h-full flex flex-col bg-slate-900">
@@ -48,7 +53,7 @@ export default function ScoreBoard({ onBack, gameState }: Props) {
             <tbody>
               {rounds.map((round, i) => (
                 <tr key={i}>
-                  <td className="font-bold text-slate-300">R{i + 1}</td>
+                  <td className="font-bold text-slate-300">R{i + 1}{round.corrected && <small data-corrected className="block text-[9px] font-normal text-sky-300">modifiée par vote</small>}</td>
                   {players.map(p => {
                     const score = round.scores[p.id] ?? 0;
                     const isWinner = winnerScoreId(gameState,round) === p.id;
@@ -57,7 +62,7 @@ export default function ScoreBoard({ onBack, gameState }: Props) {
                     return (
                       <td
                         key={p.id}
-                        title={breakdown.map(item => `+${item.points} — ${item.label}`).join(' · ')}
+                        title={breakdown.map(item => `${signed(item.points)} — ${item.label}`).join(' · ')}
                         className={`${
                           cleanWin
                             ? 'text-green-400 font-bold'
@@ -69,7 +74,7 @@ export default function ScoreBoard({ onBack, gameState }: Props) {
                         <div>{cleanWin ? (round.endType === 'RJ' ? 'RJ' : 'RS') : score}</div>
                         {breakdown.map((item, itemIndex) => (
                           <small key={itemIndex} className="block max-w-40 text-left text-[9px] leading-tight text-slate-400">
-                            +{item.points} — {item.label}
+                            {signed(item.points)} — {item.label}
                           </small>
                         ))}
                       </td>
@@ -86,6 +91,8 @@ export default function ScoreBoard({ onBack, gameState }: Props) {
             </tbody>
           </table>
         </div>
+
+        {children}
 
         {rounds.length === 0 && (
           <div className="text-center text-slate-500 mt-8">

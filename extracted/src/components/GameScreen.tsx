@@ -636,7 +636,7 @@ export default function GameScreen({ config, playerNames, onBack, initialState, 
               <div className="text-[9px] text-white/60 mt-0.5">Pioche · {gameState.deck.length}</div>
             </div>
             <DiscardSpread cards={currentDiscardPile} eventId={publicView.lastDiscard?.id} faceDown={gameState.lastDiscardFaceDown}
-              canChop={!awaitingPass&&isMyTurn&&phase==='must_draw'&&!!availableActions?.canChop} onChop={actions.chop} onInspect={()=>setShowDiscardPile(true)}/>
+              canChop={!awaitingPass&&isMyTurn&&phase==='must_draw'&&!!availableActions?.canChop} onChop={actions.chop} onInspect={()=>setShowDiscardPile(true)} closed={gameState.config.defausseVisible===false}/>
             {/* A carré returned to the base is visible in the discard area straight away. */}
             <BasePile cards={publicView.baseCards ?? []} onInspect={()=>setShowBasePile(true)}/>
           </div>

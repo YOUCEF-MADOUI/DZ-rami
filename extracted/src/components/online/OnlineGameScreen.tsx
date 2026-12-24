@@ -4,6 +4,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import WifiNotice from "../WifiNotice";
 import { DIFFICULTY_LABEL } from "./SeatList";
 import FaultVote from "./FaultVote";
+import ScoreVote from "./ScoreVote";
+import RoundCorrectionPanel from "./RoundCorrectionPanel";
 import HandSharing, { askablePlayers } from "./HandSharing";
 import AbsentCountdown from "./AbsentCountdown";
 import { useMonetization } from "@/game/ads/MonetizationProvider";
@@ -320,7 +322,15 @@ export default function OnlineGameScreen({
     </div>
   );
   if (scores)
-    return <ScoreBoard gameState={game} onBack={() => setScores(false)} />;
+    return (
+      <>
+        <FaultVote room={room} disabled={disabled} send={send} />
+        <ScoreVote room={room} disabled={disabled} send={send} />
+        <ScoreBoard gameState={game} onBack={() => setScores(false)}>
+          {room.correction && <RoundCorrectionPanel key={game.roundResults.length} game={game} options={room.correction} disabled={disabled} send={send} />}
+        </ScoreBoard>
+      </>
+    );
   const currentName = game.players.find(
     (p) => p.id === game.currentPlayerId,
   )?.name;
@@ -524,6 +534,7 @@ export default function OnlineGameScreen({
         )}
       </div>
       <FaultVote room={room} disabled={disabled} send={send} />
+      <ScoreVote room={room} disabled={disabled} send={send} />
       <DiscardEffects event={game.lastDiscard} />
       <StockEffects
         round={game.roundNumber}
@@ -676,6 +687,7 @@ export default function OnlineGameScreen({
           }
           onChop={() => void act({ type: "chop" })}
           onInspect={() => setInspect(true)}
+          closed={game.config.defausseVisible === false}
         />
         {/* Same rule as the local screen: a returned carré is visible at once. */}
         <BasePile cards={game.baseCards ?? []} onInspect={() => setBaseInspect(true)} />

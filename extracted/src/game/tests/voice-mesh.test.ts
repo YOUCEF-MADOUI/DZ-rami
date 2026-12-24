@@ -1,6 +1,6 @@
 // Push-to-talk voice between the players of an online table (WebRTC mesh).
 import { describe, it, expect, vi } from 'vitest';
-import { VoiceMesh } from '../voice/mesh';
+import { ICE_REFRESH_MS, VoiceMesh } from '../voice/mesh';
 
 type Handler = ((e?: unknown) => void) | null;
 /** Transceiver pairing like a real browser (JSEP, measured in Chrome): one
@@ -406,3 +406,26 @@ function pairWithSwap(opts: { slowIce?: boolean; failFirst?: number } = {}) {
   };
 }
 
+describe('relay list', () => {
+  it('is asked again for a retry, so a relay that was missing is picked up', async () => {
+    vi.useFakeTimers();
+    try {
+      FakePC.all = [];
+      const iceServers = vi.fn(async () => [{ urls: iceServers.mock.calls.length > 1 ? 'turn:relay' : 'stun:only' }]);
+      const mesh = new VoiceMesh({
+        selfId: 'player-1', send: () => {}, iceServers,
+        createPeer: (cfg) => new FakePC(cfg) as unknown as RTCPeerConnection,
+        getMic: async () => { throw new Error('unused'); }, onChange: () => {},
+      });
+      mesh.setPeers(['player-2', 'player-3']);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(iceServers).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(ICE_REFRESH_MS + 6_000);
+      expect(iceServers).toHaveBeenCalledTimes(2);
+      expect(FakePC.all.at(-1)!.cfg).toEqual({ iceServers: [{ urls: 'turn:relay' }] });
+      mesh.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

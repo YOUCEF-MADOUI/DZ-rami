@@ -2,6 +2,7 @@
  * Shape of the online server's state and how it is persisted. Platform-neutral:
  * the Durable Object, the Node file store and the tests all plug in here.
  */
+import type { RoundCorrection } from "../core/round-correction";
 import type { AIDifficulty, FaultType, GameConfig, GameState } from "../core/types";
 
 export interface Session {
@@ -50,6 +51,15 @@ export interface FaultVote {
   /** player id -> yes / no. */
   votes: Record<string, boolean>;
 }
+/** 1.8.6: other scores proposed by the host for the last round. */
+export interface ScoreVote {
+  id: string;
+  proposer: string;
+  correction: RoundCorrection;
+  at: number;
+  /** player id -> yes / no. */
+  votes: Record<string, boolean>;
+}
 export interface Room {
   id: string;
   name: string;
@@ -78,6 +88,8 @@ export interface Room {
   faultVote?: FaultVote;
   /** 1.8.3: outcome of the last vote, announced to the table. */
   faultResult?: { id: string; text: string; confirmed: boolean; yes: number; no: number; at: number };
+  scoreVote?: ScoreVote;
+  scoreResult?: { id: string; text: string; accepted: boolean; at: number };
   /** 1.6.0: when the current round ended (start of the ready phase). */
   roundEndSince?: number;
   /** 1.6.0: absent player id -> sessions that voted to replace him. */

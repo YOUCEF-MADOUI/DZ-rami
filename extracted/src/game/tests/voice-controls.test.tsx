@@ -140,8 +140,8 @@ describe('VoiceControls', () => {
   });
 
   it('says with whom the voice does not get through', () => {
-    mount(<VoiceControls mesh={fakeMesh()} unavailable={['Karim']} />);
-    expect(host!.textContent).toContain('Voix indisponible avec Karim');
+    mount(<VoiceControls mesh={fakeMesh()} unavailable={['Karim', 'Lina']} />);
+    expect(host!.textContent).toContain('Pas de liaison voix avec Karim, Lina');
   });
 });
 

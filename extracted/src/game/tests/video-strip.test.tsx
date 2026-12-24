@@ -118,7 +118,7 @@ describe('VideoStrip', () => {
     expect(tiles[1].textContent).toContain('Bob');
     expect(tiles[2].querySelector('video')).toBeNull();
     expect(tiles[2].textContent).toContain('C');
-    expect(tiles[2].textContent).toContain('Vidéo indisponible (Wi-Fi conseillé)');
+    expect(tiles[2].textContent).toContain('Liaison impossible · nouvel essai');
   });
 });
 

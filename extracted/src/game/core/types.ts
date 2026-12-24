@@ -285,6 +285,8 @@ export interface RoundResult {
   /** Itemized rule-based score lines, keyed by player ID. */
   scoreBreakdown?: Record<string, ScoreBreakdownItem[]>;
   faults: Fault[];
+  /** 1.8.6: changed after the round by a unanimous vote of the table. */
+  corrected?: boolean;
 }
 
 export interface Fault {
@@ -346,6 +348,8 @@ export interface GameConfig {
   ramiDirect?: boolean;
   /** 1.6.0: a player holding one card cannot take the previous player's discard. */
   derniereCarte?: boolean;
+  /** 1.8.6: every card of the discard can be looked at (absent = yes); off, only the last one shows. */
+  defausseVisible?: boolean;
 }
 
 export const DEFAULT_CONFIG: GameConfig = {

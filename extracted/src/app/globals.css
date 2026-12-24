@@ -874,3 +874,11 @@ body {
   .notice-card { max-width:30rem; padding:8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .fault-vote, .notice-card, .unread-badge { animation:none; } }
+
+/* 1.8.6: scores before / after, in the vote on the last round. */
+.score-vote-table { width:100%; margin-top:6px; border-collapse:collapse; font-size:13px; }
+.score-vote-table th, .score-vote-table td { padding:3px 4px; text-align:center; color:#cbd5e1; }
+.score-vote-table th:first-child { text-align:left; overflow-wrap:anywhere; }
+.score-vote-table tr[data-changed] td:nth-child(3) { color:#fbbf24; font-weight:700; }
+/* Low screens (phone on its side, five players): the buttons stay reachable. */
+.fault-vote[data-score-vote] { max-height:calc(100dvh - 60px); overflow-y:auto; }

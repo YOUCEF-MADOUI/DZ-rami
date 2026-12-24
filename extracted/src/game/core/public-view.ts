@@ -17,7 +17,8 @@ export function projectPlayerView(state:GameState,viewerId:string) {
   return {config:{...state.config},phase:state.phase,players,roundResults:rounds,
     localHand:state.players.find(p=>p.id===viewerId)!.hand.map(c=>({...c})),
     tableCombinations:structuredClone(state.tableCombinations) as Combination[],
-    discardPile:state.discardPile.map((c,i)=>state.lastDiscardFaceDown&&i===state.discardPile.length-1?null:{...c}),
+    // 1.8.6: discard not open to everybody: only the last card is sent, the others are only counted.
+    discardPile:state.discardPile.map((c,i)=>(i===state.discardPile.length-1?state.lastDiscardFaceDown:state.config.defausseVisible===false)?null:{...c}),
     deckCount:state.deck.length,baseCount:state.basePile.length,
     // Carrés returned to the base: already public when they were on the table.
     baseCards:structuredClone(state.basePile) as GameCard[],

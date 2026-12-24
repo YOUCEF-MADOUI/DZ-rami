@@ -36,6 +36,14 @@ import {
 import * as engine from "../core/engine";
 import { chopMalusTotal, normalizeVariantConfig } from "../core/team-rules";
 import { enforceMode, isGameMode } from "../core/variants";
+import {
+  applyCorrection,
+  canCorrectRound,
+  correctionChanges,
+  correctionRows,
+  correctionTitle,
+  readCorrection,
+} from "../core/round-correction";
 import { projectPlayerView, projectSpectatorView } from "../core/public-view";
 import { drawVisualEvent } from "../../components/presentation/table-motion";
 import { assertDeckIntegrity } from "../core/deck-integrity";
@@ -56,6 +64,8 @@ const IDLE_NOTICE = "Table fermée : aucune action pendant 1 heure.";
 export const BOT_TICK_MS = 1200;
 /** 1.8.3: time the table has to vote on a reported fault. */
 export const FAULT_VOTE_MS = 30000;
+/** 1.8.6: time the table has to accept other scores for the last round. */
+export const SCORE_VOTE_MS = 60000;
 /** 1.8.3: how long the outcome of a vote is sent. */
 const FAULT_RESULT_MS = 20000;
 /** 1.8.3: wait before asking again after a refusal to show a hand. */
@@ -209,6 +219,10 @@ function configFrom(value: unknown): GameConfig {
       fail(`Paramètre invalide : ${key} doit être vrai ou faux.`);
     out[key] = raw as boolean;
   }
+  const discardOpen = input.defausseVisible ?? true;
+  if (typeof discardOpen !== "boolean")
+    fail("Paramètre invalide : defausseVisible doit être vrai ou faux.");
+  out.defausseVisible = discardOpen as boolean;
   if (out.variant === "teams" && out.playerCount !== 4)
     fail("Le mode 2 contre 2 exige quatre joueurs.");
   // Teams normalisation stays authoritative: a crafted request cannot enable CHOP
@@ -593,6 +607,7 @@ export class OnlineService {
         ...this.handViews(room, member, watcher),
         faultDecision: room.faultDecision ?? "game",
         ...this.faultVoteView(room, member),
+        ...this.scoreVoteView(room, member),
         leftSeats,
         canReplace,
         ...(canReplace ? { canReplaceSlot: leftSeats[0].slot } : {}),
@@ -732,7 +747,7 @@ export class OnlineService {
    */
   private dueMembers(room: Room): Member[] {
     const state = room.state;
-    if (!room.absentMinutes || !state || room.faultVote) return [];
+    if (!room.absentMinutes || !state || room.faultVote || room.scoreVote) return [];
     if (state.phase === "playing") {
       const deadline = this.absentDeadline(room);
       if (deadline === null || deadline > this.now()) return [];
@@ -748,6 +763,7 @@ export class OnlineService {
   private pendingDeadline(room: Room): number | null {
     const state = room.state;
     if (room.faultVote) return room.faultVote.at + FAULT_VOTE_MS;
+    if (room.scoreVote) return room.scoreVote.at + SCORE_VOTE_MS;
     if (!room.absentMinutes || !state) return null;
     if (state.phase === "playing") {
       const deadline = this.absentDeadline(room);
@@ -783,7 +799,7 @@ export class OnlineService {
    * unanimous because a non-voter left or went offline.
    */
   private pendingSettle(room: Room): { start: true } | { due: Member } | null {
-    if (room.faultVote) return null;
+    if (room.faultVote || room.scoreVote) return null;
     if (room.state?.phase === "round_end" && room.members.every(countsReadyNext)) return { start: true };
     for (const due of this.dueMembers(room)) {
       if (this.decidedByHost(room, due)) continue;
@@ -804,7 +820,7 @@ export class OnlineService {
   }
   /** Between rounds: starts the next round once every seat counts as ready. */
   private startIfAllReady(room: Room): string | null {
-    if (room.faultVote || room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
+    if (room.faultVote || room.scoreVote || room.state?.phase !== "round_end" || !room.members.every(countsReadyNext)) return null;
     const state = engine.startNewRound(room.state);
     assertDeckIntegrity(state);
     room.state = state;
@@ -836,8 +852,8 @@ export class OnlineService {
     };
   }
   /** 1.8.3: humans who can still vote: not a robot, not gone, no robot in their seat. */
-  private awaitedVoters(room: Room): Member[] {
-    return room.members.filter((m) => !isBot(m) && !m.left && !m.standIn && !(`player-${m.slot}` in (room.faultVote?.votes ?? {})));
+  private awaitedVoters(room: Room, votes = room.faultVote?.votes ?? {}): Member[] {
+    return room.members.filter((m) => !isBot(m) && !m.left && !m.standIn && !(`player-${m.slot}` in votes));
   }
   private faultVoteOver(room: Room): boolean {
     return !!room.faultVote && (this.now() >= room.faultVote.at + FAULT_VOTE_MS || !this.awaitedVoters(room).length);
@@ -895,6 +911,55 @@ export class OnlineService {
     if (!result || this.now() - result.at >= FAULT_RESULT_MS) return {};
     return { faultResult: { id: result.id, text: result.text, confirmed: result.confirmed, yes: result.yes, no: result.no } };
   }
+  private scoreVoteOver(room: Room): boolean {
+    const vote = room.scoreVote;
+    return !!vote && (this.now() >= vote.at + SCORE_VOTE_MS || Object.values(vote.votes).includes(false) || !this.awaitedVoters(room, vote.votes).length);
+  }
+  /** 1.8.6: the new scores need the yes of every human at the table; anything else changes nothing. */
+  private closeScoreVote(room: Room): string {
+    const vote = room.scoreVote!, before = room.state!;
+    const refused = Object.values(vote.votes).includes(false);
+    const accepted = !refused && !this.awaitedVoters(room, vote.votes).length;
+    delete room.scoreVote;
+    if (room.roundEndSince !== undefined) room.roundEndSince += Math.min(this.now() - vote.at, SCORE_VOTE_MS);
+    if (accepted) {
+      room.state = applyCorrection(before, vote.correction);
+      markRoundEnd(room, before, room.state, this.now());
+    }
+    const text = accepted
+      ? `Scores de la manche modifiés : ${correctionTitle(before, vote.correction)}.`
+      : refused ? "Modification refusée : il faut l’accord de tous." : "Modification annulée : tout le monde n’a pas voté.";
+    room.scoreResult = { id: vote.id, text, accepted, at: this.now() };
+    this.settle(room);
+    return text;
+  }
+  private scoreVoteView(room: Room, viewer: Member | undefined): Pick<RoomView, "correction" | "scoreVote" | "scoreResult"> {
+    const state = room.state, vote = room.scoreVote, result = room.scoreResult;
+    if (!state) return {};
+    if (vote) {
+      const awaited = this.awaitedVoters(room, vote.votes);
+      const mine = viewer ? vote.votes[`player-${viewer.slot}`] : undefined;
+      const yes = Object.values(vote.votes).filter(Boolean).length;
+      return {
+        scoreVote: {
+          id: vote.id, title: correctionTitle(state, vote.correction), proposer: vote.proposer,
+          rows: correctionRows(state, vote.correction),
+          yes, voters: Object.keys(vote.votes).length + awaited.length,
+          leftMs: Math.max(0, vote.at + SCORE_VOTE_MS - this.now()),
+          canVote: !!viewer && awaited.includes(viewer),
+          ...(mine !== undefined ? { voted: mine } : {}),
+        },
+      };
+    }
+    const scoresOf = (endType: "RS" | "RJ") => Object.fromEntries(state.players.map((p) => [
+      p.id,
+      Object.fromEntries(correctionRows(state, { base: { kind: "win", playerId: p.id, endType }, adjust: {} }).map((r) => [r.id, r.after])),
+    ]));
+    return {
+      ...(viewer && viewer.session === room.host && !room.faultVote && canCorrectRound(state) ? { correction: { RS: scoresOf("RS"), RJ: scoresOf("RJ") } } : {}),
+      ...(result && this.now() - result.at < FAULT_RESULT_MS ? { scoreResult: { id: result.id, text: result.text, accepted: result.accepted } } : {}),
+    };
+  }
   /** 1.8.3: the request of this spectator, while the player who received it still holds the seat. */
   private handOf(room: Room, sp: Spectator): Spectator["hand"] {
     const hand = sp.hand;
@@ -941,7 +1006,7 @@ export class OnlineService {
     const rooms = Object.values(this.data.rooms);
     if (
       this.nextTick() === null &&
-      !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? "") || this.pendingSettle(r) || this.faultVoteOver(r))
+      !rooms.some((r) => this.dueKey(r) !== (r.absentDueKey ?? "") || this.pendingSettle(r) || this.faultVoteOver(r) || this.scoreVoteOver(r))
     )
       return null;
     withDeckRandom(randomUnit, () => {
@@ -951,6 +1016,12 @@ export class OnlineService {
       for (const room of Object.values(next.rooms)) {
         if (this.faultVoteOver(room)) {
           this.closeFaultVote(room);
+          room.revision++;
+          room.updated = this.now();
+          changed = true;
+        }
+        if (this.scoreVoteOver(room)) {
+          this.closeScoreVote(room);
           room.revision++;
           room.updated = this.now();
           changed = true;
@@ -1241,7 +1312,7 @@ export class OnlineService {
       // Optimistic revision only guards commands that mutate shared state. Leaving
       // or deleting one's own table must answer on authorisation, not staleness.
       if (
-        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats", "readyNext", "replaceAbsent", "voteAbsent"].includes(cmd) &&
+        ["ready", "start", "action", "claimHost", "addBot", "removeBot", "moveSeat", "shuffleSeats", "readyNext", "replaceAbsent", "voteAbsent", "proposeScore"].includes(cmd) &&
         input.revision !== r.revision
       )
         fail(
@@ -1301,6 +1372,21 @@ export class OnlineService {
         if (!vote || vote.id !== input.voteId) fail("Ce vote est terminé.", 409);
         if (typeof input.yes !== "boolean") fail("Vote invalide.");
         if (!this.awaitedVoters(r).includes(member)) fail("Vous ne pouvez pas voter.", 403);
+        vote!.votes[`player-${member.slot}`] = input.yes as boolean;
+      } else if (cmd === "proposeScore") {
+        if (r.host !== key) fail("Seul l’hôte peut proposer un autre score.", 403);
+        if (!r.state || !canCorrectRound(r.state)) fail("On modifie une manche avant le début de la suivante.", 409);
+        if (r.faultVote || r.scoreVote) fail("Un vote est déjà en cours.", 409);
+        const correction = readCorrection(r.state!, input.correction);
+        if (!correction) fail("Modification du score invalide.");
+        if (!correctionChanges(r.state!, correction!)) fail("Ces scores sont déjà ceux de la manche.");
+        r.scoreVote = { id: randomHex(6), proposer: member.name, correction: correction!, at: this.now(), votes: { [`player-${member.slot}`]: true } };
+        delete r.scoreResult;
+      } else if (cmd === "voteScore") {
+        const vote = r.scoreVote;
+        if (!vote || vote.id !== input.voteId) fail("Ce vote est terminé.", 409);
+        if (typeof input.yes !== "boolean") fail("Vote invalide.");
+        if (!this.awaitedVoters(r, vote!.votes).includes(member)) fail("Vous ne pouvez pas voter.", 403);
         vote!.votes[`player-${member.slot}`] = input.yes as boolean;
       } else if (cmd === "resume") {
         if (!member.standIn) fail("Vous jouez déjà à votre place.", 409);
@@ -1455,6 +1541,7 @@ export class OnlineService {
           type = text(action.type, "Action", 40),
           viewerId = `player-${member.slot}`;
         if (r.faultVote) fail("Vote en cours sur une faute : la partie est en pause.", 409, "fault_vote");
+        if (r.scoreVote) fail("Vote en cours sur le score de la manche.", 409, "score_vote");
         // 1.8.1: a carré is returned to the base at any moment by its owner.
         const anyTurn = type === "report" || type === "returnCarre";
         if (
@@ -1607,6 +1694,7 @@ export class OnlineService {
       } else fail("Commande inconnue.");
     }
     if (room && this.faultVoteOver(room)) this.closeFaultVote(room);
+    if (room && this.scoreVoteOver(room)) this.closeScoreVote(room);
     if (room) {
       room.revision++;
       room.updated = this.now();

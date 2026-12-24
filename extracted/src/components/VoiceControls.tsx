@@ -6,7 +6,7 @@ type MeshControls = Pick<VoiceMesh, 'muteOthers' | 'othersMuted'>;
 
 /**
  * Online voice, beside the magnifier: 🔊/🔇 mutes the other players on this
- * device, plus the "Voix indisponible avec …" notices. The microphone and
+ * device, plus one notice naming the players no link reaches. The microphone and
  * the camera are in the side column (MediaButton, 1.8.2).
  */
 export default function VoiceControls({ mesh, unavailable }: { mesh: MeshControls; unavailable: string[] }) {
@@ -21,9 +21,11 @@ export default function VoiceControls({ mesh, unavailable }: { mesh: MeshControl
         className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-600 bg-slate-900/90 text-base">
         {muted ? '🔇' : '🔊'}
       </button>
-      {unavailable.map(name => (
-        <p key={name} className="max-w-[12rem] rounded bg-slate-900/90 px-2 py-0.5 text-[10px] text-slate-300">Voix indisponible avec {name}</p>
-      ))}
+      {unavailable.length > 0 && (
+        <p data-voice-unavailable className="max-w-[12rem] rounded bg-slate-900/90 px-2 py-0.5 text-[10px] text-slate-300">
+          📡 Pas de liaison voix avec {unavailable.join(', ')} · nouvel essai automatique
+        </p>
+      )}
     </div>
   );
 }

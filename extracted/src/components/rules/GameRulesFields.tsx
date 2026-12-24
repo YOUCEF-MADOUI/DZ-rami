@@ -381,6 +381,26 @@ export default function GameRulesFields({
         </div>
       </div>
 
+      {/* Défausse */}
+      <div>
+        <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">
+          Défausse
+        </h3>
+        <div className="bg-slate-800 rounded-lg px-4">
+          <ToggleSetting
+            label="Voir les cartes de la défausse"
+            value={config.defausseVisible !== false}
+            field="defausseVisible"
+            reason={reasonFor("defausseVisible")}
+            onUpdate={updateToggle}
+          />
+          <p className="text-[11px] text-slate-500 pb-3 pt-1">
+            Si désactivé, on voit seulement la dernière carte jetée et le
+            nombre de cartes. C&apos;est pareil pour toute la table.
+          </p>
+        </div>
+      </div>
+
       {/* Carré */}
       <div>
         <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider mb-2">

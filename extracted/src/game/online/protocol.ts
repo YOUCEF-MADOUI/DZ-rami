@@ -6,6 +6,7 @@ import type {
   FaultType,
 } from "../core/types";
 import type { projectPlayerView } from "../core/public-view";
+import type { CorrectionRow, RoundCorrection } from "../core/round-correction";
 import type { AvailableActions } from "../core/engine";
 export type OnlineAction =
   | {
@@ -37,6 +38,9 @@ export type OnlineAction =
   | { type: "voteAbsent"; playerId: string }
   /** 1.8.3: vote on a reported fault (top-level command). */
   | { type: "voteFault"; voteId: string; yes: boolean }
+  /** 1.8.6: the host proposes other scores for the last round, the table votes (top-level commands). */
+  | { type: "proposeScore"; correction: RoundCorrection }
+  | { type: "voteScore"; voteId: string; yes: boolean }
   /** 1.8.3: a spectator asks to see a hand, its player answers, either one stops (top-level commands). */
   | { type: "askHand"; playerId: string }
   | { type: "answerHand"; spectatorId: string; accept: boolean }
@@ -75,6 +79,8 @@ export interface OnlineGame extends ReturnType<typeof projectPlayerView> {
   /** Same condition the local screen uses to explain a CHOP that must open. */
   chopMustOpen: boolean;
 }
+/** 1.8.6: scores each RS / RJ would give, by player id then score line. */
+export type CorrectionOptions = Record<"RS" | "RJ", Record<string, Record<string, number>>>;
 export interface RoomView extends RoomSummary {
   /** "player" when this client holds a seat, "spectator" when it only watches. */
   viewerRole: "player" | "spectator";
@@ -115,6 +121,12 @@ export interface RoomView extends RoomSummary {
   faultVote?: { id: string; accuserId: string; accusedId: string; fault: FaultType; yes: number; no: number; voters: number; leftMs: number; canVote: boolean; voted?: boolean };
   /** 1.8.3: outcome of the last vote, for a few seconds. */
   faultResult?: { id: string; text: string; confirmed: boolean; yes: number; no: number };
+  /** 1.8.6, host only: the last round can be corrected now. */
+  correction?: CorrectionOptions;
+  /** 1.8.6: proposed scores of the last round; everybody must say yes. */
+  scoreVote?: { id: string; title: string; proposer: string; rows: CorrectionRow[]; yes: number; voters: number; leftMs: number; canVote: boolean; voted?: boolean };
+  /** 1.8.6: outcome of that vote, for a few seconds. */
+  scoreResult?: { id: string; text: string; accepted: boolean };
   /** 1.8.3, player: spectators asking to see his hand, and those who see it. */
   handRequests?: { id: string; name: string }[];
   handViewers?: { id: string; name: string }[];

@@ -18,7 +18,7 @@ function Tile({ name, stream, mirrored, unavailable, id }: { id: string; name: s
       )}
       <figcaption>
         {name}
-        {unavailable && <span className="video-unavailable">Vidéo indisponible (Wi-Fi conseillé)</span>}
+        {unavailable && <span className="video-unavailable">Liaison impossible · nouvel essai</span>}
       </figcaption>
     </figure>
   );

@@ -206,7 +206,7 @@ export default function OnlineLobby({ config, onBack, onLocal, pseudo, inviteRoo
   }, [inGame, onInGame]);
   useEffect(() => () => onInGame?.(false), [onInGame]);
   const send = (action: OnlineAction) => {
-    if (action.type === "voteFault" || action.type === "askHand" || action.type === "answerHand" || action.type === "stopHand") {
+    if (action.type === "voteFault" || action.type === "proposeScore" || action.type === "voteScore" || action.type === "askHand" || action.type === "answerHand" || action.type === "stopHand") {
       const { type, ...fields } = action;
       return submit({ command: type, ...fields });
     }
