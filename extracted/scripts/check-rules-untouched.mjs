@@ -5,7 +5,10 @@
  * rules (OnlineService.command, applyCommand and tick, where the commands
  * and the robot / absent-player steps really live) changed in server.ts.
  *
- * Base: d91ac86, 1.8.5, last rule change: everything laid from the hand during the opening turn
+ * Base: 20b0b8d, 1.8.6, last rule change: the table may change the scores of the last round
+ * (RS / RJ, fault 100 / 200, steps of 10) by a unanimous vote; the discard can be hidden
+ * except its last card.
+ * Before: d91ac86, 1.8.5: everything laid from the hand during the opening turn
  * counts in the opening (a returned carré too); the CHOP malus of an opened player is due only
  * when the chopped card is played on a combination already on the table.
  * Before: 42aabc3, 1.8.4: a confirmed fault costs only its author (100 / 200),
@@ -34,11 +37,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = process.argv[2] || "d91ac86";
+const base = process.argv[2] || "20b0b8d";
 const RULE_FILES = [
   "src/game/core/engine.ts",
   "src/game/core/validation.ts",
   "src/game/core/team-rules.ts",
+  "src/game/core/round-correction.ts",
   "src/game/core/hand-groups.ts",
   "src/game/core/selection-groups.ts",
   "src/game/core/deck.ts",
